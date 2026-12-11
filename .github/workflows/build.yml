@@ -1,5 +1,4 @@
-# Fica inerte enquanto esta pasta estiver dentro do ml-analytics (o GitHub so le .github/ da raiz).
-# No repositorio proprio, com esta pasta como raiz, passa a testar e publicar a imagem a cada push na main.
+# Testa a cada push e PR; na main tambem publica a imagem em ghcr.io/<dono>/<repositorio>.
 name: Testar e publicar imagem
 
 on:

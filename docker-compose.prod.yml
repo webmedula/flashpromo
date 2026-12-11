@@ -4,7 +4,7 @@
 # Na frente fica um proxy com HTTPS (Caddy, Traefik ou o do painel do servidor) apontando para a porta 3020.
 services:
   app:
-    image: ${IMAGEM:-ghcr.io/webmedula/promo-radar:latest}
+    image: ${IMAGEM:-ghcr.io/webmedula/flashpromo:latest}
     restart: unless-stopped
     env_file: .env
     environment:

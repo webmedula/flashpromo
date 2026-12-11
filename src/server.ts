@@ -125,7 +125,7 @@ export function buildServer(ctx: Contexto): FastifyInstance {
     } catch {
       banco = false;
     }
-    return { status: banco ? 'ok' : 'degradado', service: 'promo-radar', version: ctx.config.appVersion, banco, mlAppConfigurado: !!ctx.config.mlClientId, node: process.version };
+    return { status: banco ? 'ok' : 'degradado', service: 'flashpromo', version: ctx.config.appVersion, banco, mlAppConfigurado: !!ctx.config.mlClientId, node: process.version };
   });
 
   // ---------------------------------------------------------------- cadastro e login

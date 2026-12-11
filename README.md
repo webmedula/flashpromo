@@ -1,12 +1,12 @@
-# Promo Radar (nome provisório)
+# FlashPromo
 
 SaaS de promoções do Mercado Livre para vendedores: mostra, anúncio por anúncio, quanto o vendedor
 recebe em cada proposta do ML e se vale a pena. É o motor de promoções do `ml-analytics` da MCS
 transformado em produto para vários clientes.
 
-Esta pasta é um serviço **independente** do `ml-analytics`: tem `package.json`, banco e Dockerfile
-próprios e não importa nada de `../src`. O build e o deploy do analytics da MCS não a enxergam. Ela
-pode ser movida como está para um repositório próprio.
+É um serviço **independente** do `ml-analytics`, com repositório, banco, Dockerfile e servidor
+próprios. Nada dele roda no servidor da MCS. Até 11/12/2026 se chamava `promo-radar` e ficava numa
+pasta do `ml-analytics`; o histórico dos commits veio junto na mudança.
 
 ## O que já existe (fatia 1)
 
@@ -58,7 +58,6 @@ essas regras, inclusive que tabela nova sem `conta_id` faz o teste falhar.
 ## Rodar
 
 ```bash
-cd promo-radar
 npm install
 docker compose up -d            # Postgres em localhost:5433
 cp .env.example .env            # preencha TOKEN_ENC_KEY (openssl rand -base64 32) e o app do ML

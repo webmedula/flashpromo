@@ -35,7 +35,7 @@ export interface Config {
 export function lerConfig(env: Record<string, string | undefined> = process.env): Config {
   const port = Number(env.PORT || 3020);
   return {
-    appVersion: 'promo-radar 0.1.0 (2026-12-10)',
+    appVersion: 'flashpromo 0.1.0 (2026-12-10)',
     port,
     producao: limpo(env.NODE_ENV) === 'production',
     baseUrl: (limpo(env.BASE_URL) || `http://localhost:${port}`).replace(/\/+$/, ''),

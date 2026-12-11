@@ -1,5 +1,5 @@
 {
-  "name": "promo-radar",
+  "name": "flashpromo",
   "version": "0.1.0",
   "private": true,
   "description": "SaaS de promocoes do Mercado Livre (nome provisorio). Multi-tenant: cada cliente liga a propria conta do ML.",
