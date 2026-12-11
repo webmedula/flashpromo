@@ -66,9 +66,19 @@ export function ehUuid(v: unknown): v is string {
   return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 
-/** Conexoes ativas de TODOS os clientes: so a varredura em segundo plano usa (ela varre uma conta por vez). */
-export async function conexoesAtivasDeTodos(db: Db): Promise<ConexaoMl[]> {
-  return (await db.query(`SELECT ${CAMPOS} FROM conexoes_ml WHERE status = 'ativa' ORDER BY conectada_em`)).rows.map(daLinha);
+/**
+ * Conexoes ativas de TODOS os clientes com a assinatura em dia: so a varredura em segundo plano usa
+ * (ela varre uma conta por vez). Assinatura vencida = a conta para de ser varrida.
+ */
+export async function conexoesAtivasDeTodos(db: Db, agora: number): Promise<ConexaoMl[]> {
+  const campos = CAMPOS.split(', ').map((c) => `m.${c}`).join(', ');
+  return (
+    await db.query(
+      `SELECT ${campos} FROM conexoes_ml m JOIN contas c ON c.id = m.conta_id
+        WHERE m.status = 'ativa' AND (c.assinatura_ate IS NULL OR c.assinatura_ate > $1) ORDER BY m.conectada_em`,
+      [new Date(agora).toISOString()],
+    )
+  ).rows.map(daLinha);
 }
 
 // ---------------------------------------------------------------- autorizacao (OAuth)

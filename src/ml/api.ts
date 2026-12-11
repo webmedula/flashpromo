@@ -4,6 +4,12 @@ import { tokenValido, type ConexaoMl } from './conexoes';
 export class MlApiError extends Error {
   status: number;
   corpo?: unknown;
+  /** Motivos que o ML costuma mandar em `cause` (lista de {message} ou strings). */
+  get causas(): string[] {
+    const c = (this.corpo as any)?.cause;
+    if (!Array.isArray(c)) return [];
+    return c.map((x: any) => (typeof x === 'string' ? x : x?.message || x?.code || JSON.stringify(x))).filter(Boolean);
+  }
   constructor(status: number, message: string, corpo?: unknown) {
     super(message);
     this.name = 'MlApiError';
@@ -124,8 +130,47 @@ export function criarMlApi(ctx: Contexto, conexao: Pick<ConexaoMl, 'id' | 'conta
     }
   }
 
+  /** POST que ALTERA a conta do cliente no ML. Sem repeticao em 429: repetir poderia aderir duas vezes. */
+  async function post<T = any>(caminho: string, corpo: unknown): Promise<T> {
+    let renovou401 = false;
+    let token = await tokenValido(ctx, conexao.contaId, conexao.id);
+    for (;;) {
+      const res = await ctx.fetch(`${ctx.config.mlApiBaseUrl}${caminho}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo),
+        signal: AbortSignal.timeout(TEMPO_LIMITE_MS),
+      });
+      // 401 = token vencido: o ML recusou antes de gravar, entao repetir uma vez e seguro.
+      if (res.status === 401 && !renovou401) {
+        renovou401 = true;
+        token = await tokenValido(ctx, conexao.contaId, conexao.id, { forcar: true, recusado: token });
+        continue;
+      }
+      const texto = await res.text();
+      let data: any;
+      try {
+        data = texto ? JSON.parse(texto) : undefined;
+      } catch {
+        data = { message: texto.slice(0, 300) };
+      }
+      if (!res.ok) throw new MlApiError(res.status, data?.message || data?.error || `Erro HTTP ${res.status}`, data);
+      return data as T;
+    }
+  }
+
   return {
     get,
+
+    /** Dados basicos do anuncio para a simulacao, com o dono (para recusar anuncio de outro vendedor). */
+    itemBasico(itemId: string): Promise<{ id: string; title?: string; price?: number; status?: string; seller_id?: number }> {
+      return get<any>(`/items/${encodeURIComponent(itemId)}?attributes=id,title,price,status,seller_id`);
+    },
+
+    /** ESCRITA: adere o anuncio a uma promocao. So o adesao.ts chama, atras da simulacao e das travas da conta. */
+    aderirAPromocao(itemId: string, corpo: Record<string, unknown>): Promise<any> {
+      return post<any>(`/seller-promotions/items/${encodeURIComponent(itemId)}?app_version=v2`, corpo);
+    },
 
     /** Ids dos anuncios ativos da conta (o ML limita offset+limit a 1000 neste modo). */
     async idsDosAnuncios(max: number): Promise<string[]> {

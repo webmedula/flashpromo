@@ -46,7 +46,9 @@ export function mlFalso(contas: ContaMlFalsa[]) {
   const refreshes = new Map<string, string>(); // refresh token -> userId
   let serie = 0;
   const chamadas: Array<{ url: string; userId: string | null }> = [];
-  const estado = { recusarRefresh: false, refreshFeitos: 0 };
+  const estado = { recusarRefresh: false, refreshFeitos: 0, recusarAdesao: null as null | { status: number; corpo: any } };
+  /** adesoes que chegaram ao ML: quem pediu, para qual anuncio, com qual corpo */
+  const adesoes: Array<{ userId: string; itemId: string; corpo: any }> = [];
 
   const json = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -92,6 +94,17 @@ export function mlFalso(contas: ContaMlFalsa[]) {
       const ids = String(url.searchParams.get('ids')).split(',');
       return json(200, ids.map((id) => (conta.anuncios[id] ? { status_code: 200, body: conta.anuncios[id].item } : { status_code: 403, body: {} })));
     }
+    if ((m = url.pathname.match(/^\/seller-promotions\/items\/(\w+)$/)) && init?.method === 'POST') {
+      if (!conta.anuncios[m[1]]) return json(403, { message: 'item de outro vendedor' });
+      if (estado.recusarAdesao) return json(estado.recusarAdesao.status, estado.recusarAdesao.corpo);
+      adesoes.push({ userId, itemId: m[1], corpo: JSON.parse(String(init.body)) });
+      return json(201, { price: 90, status: 'pending' });
+    }
+    if ((m = url.pathname.match(/^\/items\/(\w+)$/))) {
+      // dado publico do anuncio: qualquer token le, e o seller_id diz de quem e
+      for (const c of porUser.values()) if (c.anuncios[m[1]]) return json(200, { ...c.anuncios[m[1]].item, seller_id: Number(c.userId) });
+      return json(404, { message: 'item not found' });
+    }
     if ((m = url.pathname.match(/^\/seller-promotions\/items\/(\w+)$/))) {
       return conta.anuncios[m[1]] ? json(200, conta.anuncios[m[1]].promocoes) : json(403, { message: 'item de outro vendedor' });
     }
@@ -106,7 +119,7 @@ export function mlFalso(contas: ContaMlFalsa[]) {
     return json(404, { message: 'rota nao simulada' });
   };
 
-  return { fetch: fetchFalso, chamadas, estado, tokens };
+  return { fetch: fetchFalso, chamadas, estado, tokens, adesoes };
 }
 
 export const CHAVE_DE_TESTE = Buffer.alloc(32, 7).toString('base64');

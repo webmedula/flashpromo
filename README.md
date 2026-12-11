@@ -18,6 +18,9 @@ pode ser movida como está para um repositório próprio.
 | Motor de promoções | Regras do `ml-analytics` (situação igual à tela do ML, "você recebe") copiadas sem mudança, com os testes. |
 | Varredura | Por conexão, grava em `varreduras`. Roda ao conectar, pelo botão e a cada 6h. |
 | Painel | Entrar, conectar o ML, ver as propostas com os filtros. Simples; o painel definitivo vem depois. |
+| Aderir pelo painel | Simulação obrigatória, token de uso único (30 min), confirmação, um anúncio por clique. Desligado no cadastro; o dono liga aceitando o aviso. Tudo registrado em `adesoes`. |
+| Custo e lucro | Custo por anúncio digitado ou colado da planilha, % de imposto da conta, lucro por venda e aviso de prejuízo. |
+| Planos | Essencial (R$ 79), Profissional (R$ 149), Escala (R$ 299) e Piloto (grátis). O plano libera aderir e lucro e define os limites. Assinatura vencida para de atualizar e de aderir. |
 | Sair do produto | `DELETE /api/conta` apaga tudo do cliente (LGPD). |
 
 ## Arquitetura
@@ -67,6 +70,17 @@ Para conectar uma conta de verdade é preciso criar o **aplicativo do produto** 
 Mercado Livre (separado do app da MCS), com permissão de leitura e de promoções e a redirect URI
 `https://SEU-DOMINIO/oauth/ml/callback`.
 
+## Cobrar antes de ter cobrança automática
+
+Enquanto o gateway (Pix e cartão) não entra, dá para vender: o cliente paga por fora e você libera o plano.
+
+```bash
+npm run plano -- cliente@loja.com profissional 30   # vale 30 dias
+npm run plano -- cliente@loja.com piloto            # sem vencimento
+# em produção:
+docker compose -f docker-compose.prod.yml exec app node dist/planoCli.js cliente@loja.com profissional 30
+```
+
 ## Deploy (servidor próprio, separado da MCS)
 
 1. No repositório próprio, o `.github/workflows/build.yml` testa e publica a imagem em `ghcr.io/<dono>/<repo>` a cada push na `main`.
@@ -79,9 +93,9 @@ Mercado Livre (separado do app da MCS), com permissão de leitura e de promoçõ
 - Frete médio das vendas para anúncio sem frete grátis (depende de ler pedidos). Hoje a conta desses
   anúncios sai sem frete.
 - Fila de varredura em processo separado, com limite de chamadas por conta.
-- Aderir com simulação, com a trava por conta (`contas.adesao_habilitada`, desligada no cadastro).
 - Acompanhamento (vencendo, ficou sem promoção) e e-mail diário.
-- Custo digitado ou por planilha, e lucro por venda. Tiny e Bling depois.
+- Custo vindo do Tiny e do Bling (hoje é digitado ou colado).
 - Recuperar senha por e-mail e confirmar e-mail no cadastro.
-- Planos, limites e cobrança.
+- Cobrança automática (Pix e cartão recorrente) ligada aos planos, e teste grátis de 14 dias.
+- Adesão automática por regra (o recurso do plano Escala).
 - Painel definitivo.

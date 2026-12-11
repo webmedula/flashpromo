@@ -246,7 +246,7 @@ export function ligarVarreduraPeriodica(ctx: Contexto): NodeJS.Timeout {
       await ctx.db.query("UPDATE varreduras SET status = 'erro', erro = 'interrompida', terminada_em = now() WHERE status = 'rodando' AND iniciada_em < $1", [
         new Date(ctx.agora() - 2 * 3600 * 1000).toISOString(),
       ]);
-      for (const c of await conexoesAtivasDeTodos(ctx.db)) {
+      for (const c of await conexoesAtivasDeTodos(ctx.db, ctx.agora())) {
         const ultima = await ultimaVarredura(ctx.db, c.contaId, c.id);
         if (ultima && ctx.agora() - Date.parse(ultima.iniciadaEm) < intervaloMs) continue;
         await varrer(ctx, c.contaId, c.id).catch((err) => logger.warn(`[VARREDURA] conta ${c.contaId}: ${err?.message || err}`));

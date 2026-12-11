@@ -3,7 +3,10 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import fastifyStatic from '@fastify/static';
 import type { Contexto } from './contexto';
 import { logger } from './logger';
-import { abrirSessao, apagarConta, autenticar, cadastrar, ErroDeUso, fecharSessao, lerSessao, registrarAuditoria, type Sessao } from './contas/contas';
+import { abrirSessao, apagarConta, autenticar, cadastrar, definirAdesao, ErroDeUso, exigirAssinaturaEmDia, exigirRecurso, fecharSessao, lerSessao, registrarAuditoria, type Sessao } from './contas/contas';
+import { PLANOS } from './planos';
+import { aderir, historicoDeAdesoes, simularAdesao } from './promocoes/adesao';
+import { comLucro, gravarCustos, gravarImposto, lerCustos } from './promocoes/custos';
 import { concluirConexao, desconectar, ehUuid, iniciarConexao, lerConexao, listarConexoes, type ConexaoMl } from './ml/conexoes';
 import { ultimaVarredura, ultimoResultado, varrer } from './promocoes/varredura';
 
@@ -52,7 +55,7 @@ const html = (titulo: string, texto: string) =>
 const escapar = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function buildServer(ctx: Contexto): FastifyInstance {
-  const app = Fastify({ logger: false, trustProxy: true, bodyLimit: 100 * 1024 });
+  const app = Fastify({ logger: false, trustProxy: true, bodyLimit: 1024 * 1024 });
   const origemEsperada = new URL(ctx.config.baseUrl).origin;
   const podeTentar = criarLimitador(10, 15 * 60 * 1000, ctx.agora);
 
@@ -160,7 +163,17 @@ export function buildServer(ctx: Contexto): FastifyInstance {
     const conexoes = await listarConexoes(ctx.db, sessao.conta.id);
     return {
       usuario: { id: sessao.usuario.id, email: sessao.usuario.email, nome: sessao.usuario.nome, papel: sessao.usuario.papel },
-      conta: { id: sessao.conta.id, nome: sessao.conta.nome, plano: sessao.conta.plano, limiteAnuncios: sessao.conta.limiteAnuncios, adesaoHabilitada: sessao.conta.adesaoHabilitada },
+      conta: { id: sessao.conta.id, nome: sessao.conta.nome, limiteAnuncios: sessao.conta.limiteAnuncios, adesaoHabilitada: sessao.conta.adesaoHabilitada, impostoPct: sessao.conta.impostoPct },
+      plano: {
+        id: sessao.plano.plano.id,
+        nome: sessao.plano.plano.nome,
+        precoMensal: sessao.plano.plano.precoMensal,
+        aderir: sessao.plano.plano.aderir,
+        lucro: sessao.plano.plano.lucro,
+        vencido: sessao.plano.vencido,
+        assinaturaAte: sessao.plano.assinaturaAte,
+        diasRestantes: sessao.plano.diasRestantes,
+      },
       conexoesMl: conexoes.map(conexaoParaPainel),
       mlAppConfigurado: !!ctx.config.mlClientId,
     };
@@ -225,19 +238,96 @@ export function buildServer(ctx: Contexto): FastifyInstance {
     if (!sessao) return;
     const conexao = await conexaoDaSessao(sessao, (req.query as { conexao?: string }).conexao);
     const [ultimo, andamento] = await Promise.all([ultimoResultado(ctx.db, sessao.conta.id, conexao.id), ultimaVarredura(ctx.db, sessao.conta.id, conexao.id)]);
-    const { vistas: _v, ...resultado } = ultimo?.resultado ?? ({} as any);
-    return { conexao: conexaoParaPainel(conexao), varredura: andamento, resultado: ultimo ? resultado : null };
+    if (!ultimo) return { conexao: conexaoParaPainel(conexao), varredura: andamento, resultado: null, lucro: { disponivel: false } };
+    const { vistas: _v, ...resultado } = ultimo.resultado;
+    // Lucro por venda: so no plano que inclui, e so para linha com custo informado.
+    const comLucroLiberado = sessao.plano.plano.lucro;
+    const custos = comLucroLiberado ? await lerCustos(ctx.db, sessao.conta.id) : new Map<string, number>();
+    return {
+      conexao: conexaoParaPainel(conexao),
+      varredura: andamento,
+      resultado: comLucroLiberado ? { ...resultado, itens: comLucro(resultado.itens, custos, sessao.conta.impostoPct) } : resultado,
+      lucro: { disponivel: comLucroLiberado, comCusto: custos.size, impostoPct: comLucroLiberado ? sessao.conta.impostoPct : null },
+    };
   });
 
   app.post('/api/promocoes/varrer', async (req, reply) => {
     const sessao = await exigirSessao(req, reply);
     if (!sessao) return;
+    exigirAssinaturaEmDia(sessao);
     const conexao = await conexaoDaSessao(sessao, (req.body as any)?.conexao);
     if (conexao.status !== 'ativa') throw new ErroDeUso(409, 'A conta do Mercado Livre precisa ser conectada de novo.');
     varrer(ctx, sessao.conta.id, conexao.id).catch((err) => logger.warn('[VARREDURA] Falha:', err?.message || err));
     reply.code(202);
     return { mensagem: 'Varredura iniciada.' };
   });
+
+  // ---------------------------------------------------------------- aderir (unica escrita no ML)
+
+  app.post('/api/conta/adesao', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    return { adesaoHabilitada: await definirAdesao(ctx, sessao, (req.body as any) || {}) };
+  });
+
+  /** Simula: rele no ML, monta o pedido e devolve a conta + token. Nao escreve nada no ML. */
+  app.post('/api/promocoes/simular', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    const b = (req.body as any) || {};
+    const conexao = await conexaoDaSessao(sessao, b.conexao);
+    if (conexao.status !== 'ativa') throw new ErroDeUso(409, 'A conta do Mercado Livre precisa ser conectada de novo.');
+    return simularAdesao(ctx, sessao, conexao, { itemId: b.itemId, promocaoId: b.promocaoId, tipo: b.tipo, preco: b.preco, estoque: b.estoque });
+  });
+
+  /** Adere de verdade: token da simulacao + confirmacao "ADERIR" + adesao ligada na conta. */
+  app.post('/api/promocoes/aderir', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    // Recusa do ML volta com 200 + ok:false e o motivo, para o painel mostrar.
+    const r = await aderir(ctx, sessao, (req.body as any) || {}, (id) => lerConexao(ctx.db, sessao.conta.id, id));
+    return { ok: r.status === 'sucesso', ...r, mensagem: r.erro };
+  });
+
+  app.get('/api/promocoes/adesoes', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    return { adesaoHabilitada: sessao.conta.adesaoHabilitada, itens: await historicoDeAdesoes(ctx.db, sessao.conta.id) };
+  });
+
+  // ---------------------------------------------------------------- custo e lucro
+
+  app.get('/api/custos', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    exigirRecurso(sessao, 'lucro');
+    const custos = await lerCustos(ctx.db, sessao.conta.id);
+    // Lista os anuncios da ultima leitura (com e sem promocao) para o cliente preencher o custo de cada um.
+    const anuncios = new Map<string, { itemId: string; titulo: string | null; precoAtual: number | null }>();
+    for (const c of await listarConexoes(ctx.db, sessao.conta.id)) {
+      const r = (await ultimoResultado(ctx.db, sessao.conta.id, c.id))?.resultado;
+      for (const l of [...(r?.itens ?? []), ...(r?.semPromocao ?? [])]) if (!anuncios.has(l.itemId)) anuncios.set(l.itemId, { itemId: l.itemId, titulo: l.titulo, precoAtual: l.precoAtual });
+    }
+    for (const id of custos.keys()) if (!anuncios.has(id)) anuncios.set(id, { itemId: id, titulo: null, precoAtual: null });
+    return { impostoPct: sessao.conta.impostoPct, itens: [...anuncios.values()].map((a) => ({ ...a, custo: custos.get(a.itemId) ?? null })) };
+  });
+
+  app.put('/api/custos', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    exigirRecurso(sessao, 'lucro');
+    return gravarCustos(ctx.db, sessao.conta.id, (req.body as any)?.itens);
+  });
+
+  app.put('/api/conta/imposto', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    exigirRecurso(sessao, 'lucro');
+    return { impostoPct: await gravarImposto(ctx.db, sessao.conta.id, (req.body as any)?.impostoPct) };
+  });
+
+  /** Tabela de planos (publica): o painel e a pagina de precos leem daqui. */
+  app.get('/api/planos', async () => ({ planos: Object.values(PLANOS).filter((p) => p.id !== 'piloto') }));
 
   app.setNotFoundHandler((req, reply) => {
     reply.code(404).send({ mensagem: 'Nao encontrado.' });

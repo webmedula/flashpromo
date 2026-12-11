@@ -1,6 +1,7 @@
 import type { Contexto } from '../contexto';
 import type { Db } from '../db/db';
 import { hashDoToken, tokenAleatorio } from '../seguranca/cripto';
+import { PLANOS, situacaoDoPlano, type SituacaoDoPlano } from '../planos';
 import { conferirSenha, gastarTempoDeSenha, gerarHashDaSenha, problemaDaSenha } from '../seguranca/senha';
 
 /** Erro que pode ser mostrado ao usuario como esta, com o status HTTP certo. */
@@ -21,6 +22,8 @@ export interface Conta {
   limiteConexoesMl: number;
   limiteAnuncios: number;
   adesaoHabilitada: boolean;
+  /** % de imposto sobre a venda informado pelo cliente; null = nao informado */
+  impostoPct: number | null;
 }
 
 export interface Usuario {
@@ -35,6 +38,8 @@ export interface Usuario {
 export interface Sessao {
   usuario: Usuario;
   conta: Conta;
+  /** o que o plano libera e se a assinatura esta em dia */
+  plano: SituacaoDoPlano;
 }
 
 const contaDaLinha = (r: any): Conta => ({
@@ -44,6 +49,7 @@ const contaDaLinha = (r: any): Conta => ({
   limiteConexoesMl: Number(r.limite_conexoes_ml),
   limiteAnuncios: Number(r.limite_anuncios),
   adesaoHabilitada: r.adesao_habilitada === true,
+  impostoPct: r.imposto_pct == null ? null : Number(r.imposto_pct),
 });
 
 export function normalizarEmail(v: unknown): string | null {
@@ -117,7 +123,7 @@ export async function lerSessao(ctx: Contexto, token: string | null | undefined)
   const r = (
     await ctx.db.query(
       `SELECT u.id AS usuario_id, u.email, u.nome AS usuario_nome, u.papel,
-              c.id AS conta_id, c.nome AS conta_nome, c.plano, c.limite_conexoes_ml, c.limite_anuncios, c.adesao_habilitada
+              c.id AS conta_id, c.nome AS conta_nome, c.plano, c.limite_conexoes_ml, c.limite_anuncios, c.adesao_habilitada, c.imposto_pct, c.assinatura_ate
          FROM sessoes s
          JOIN usuarios u ON u.id = s.usuario_id
          JOIN contas c ON c.id = u.conta_id
@@ -129,6 +135,7 @@ export async function lerSessao(ctx: Contexto, token: string | null | undefined)
   return {
     usuario: { id: r.usuario_id, contaId: r.conta_id, email: r.email, nome: r.usuario_nome, papel: r.papel },
     conta: contaDaLinha(r),
+    plano: situacaoDoPlano(r.plano, r.assinatura_ate ? new Date(r.assinatura_ate).getTime() : null, ctx.agora()),
   };
 }
 
@@ -153,4 +160,59 @@ export async function apagarConta(ctx: Contexto, sessao: Sessao, senha: unknown)
     throw new ErroDeUso(401, 'Senha incorreta.');
   });
   await ctx.db.query('DELETE FROM contas WHERE id = $1', [sessao.conta.id]);
+}
+
+// ---------------------------------------------------------------- plano: o que esta liberado
+
+/** Recusa com mensagem clara quando a assinatura venceu. Ver o que ja foi lido continua liberado. */
+export function exigirAssinaturaEmDia(sessao: Sessao): void {
+  if (sessao.plano.vencido) throw new ErroDeUso(402, 'A sua assinatura venceu. Renove para voltar a atualizar e aderir a promocoes.');
+}
+
+export function exigirRecurso(sessao: Sessao, recurso: 'aderir' | 'lucro'): void {
+  exigirAssinaturaEmDia(sessao);
+  if (!sessao.plano.plano[recurso]) {
+    throw new ErroDeUso(402, recurso === 'aderir' ? 'Aderir pelo painel faz parte do plano Profissional.' : 'Custo e lucro por venda fazem parte do plano Profissional.');
+  }
+}
+
+/**
+ * Muda o plano de uma conta e ajusta os limites dela. `dias` = por quanto tempo a assinatura vale a
+ * partir de agora (null = sem vencimento). Usado pelo comando `npm run plano` enquanto nao ha cobranca automatica.
+ */
+export async function definirPlano(ctx: Contexto, email: string, planoId: string, dias: number | null): Promise<{ contaId: string; assinaturaAte: string | null }> {
+  const plano = PLANOS[planoId];
+  if (!plano) throw new ErroDeUso(400, `Plano desconhecido: ${planoId}. Use um destes: ${Object.keys(PLANOS).join(', ')}.`);
+  if (dias != null && !(Number.isFinite(dias) && dias > 0)) throw new ErroDeUso(400, 'Informe os dias como um numero maior que zero.');
+  const u = (await ctx.db.query('SELECT conta_id FROM usuarios WHERE email = $1', [normalizarEmail(email)])).rows[0];
+  if (!u) throw new ErroDeUso(404, `Nenhum cadastro com o e-mail ${email}.`);
+  const ate = dias != null ? new Date(ctx.agora() + dias * 86400000).toISOString() : null;
+  await ctx.db.query('UPDATE contas SET plano = $1, limite_anuncios = $2, limite_conexoes_ml = $3, assinatura_ate = $4 WHERE id = $5', [
+    plano.id,
+    plano.anuncios,
+    plano.conexoesMl,
+    ate,
+    u.conta_id,
+  ]);
+  await registrarAuditoria(ctx.db, u.conta_id, null, 'plano_definido', { plano: plano.id, assinaturaAte: ate });
+  return { contaId: u.conta_id, assinaturaAte: ate };
+}
+
+/** Liga ou desliga o "aderir pelo painel" da conta. Ligar exige aceitar o aviso; fica registrado quem e quando. */
+export async function definirAdesao(ctx: Contexto, sessao: Sessao, entrada: { habilitar?: unknown; aceito?: unknown }): Promise<boolean> {
+  if (sessao.usuario.papel !== 'dono') throw new ErroDeUso(403, 'So o dono da conta pode mudar isto.');
+  const habilitar = entrada.habilitar === true;
+  if (habilitar) {
+    exigirRecurso(sessao, 'aderir');
+    if (entrada.aceito !== true) throw new ErroDeUso(400, 'Para ligar, confirme que entende que aderir muda o preco do anuncio no Mercado Livre.');
+    await ctx.db.query('UPDATE contas SET adesao_habilitada = true, adesao_aceita_em = $1, adesao_aceita_por = $2 WHERE id = $3', [
+      new Date(ctx.agora()).toISOString(),
+      sessao.usuario.id,
+      sessao.conta.id,
+    ]);
+  } else {
+    await ctx.db.query('UPDATE contas SET adesao_habilitada = false WHERE id = $1', [sessao.conta.id]);
+  }
+  await registrarAuditoria(ctx.db, sessao.conta.id, sessao.usuario.id, habilitar ? 'adesao_ligada' : 'adesao_desligada');
+  return habilitar;
 }

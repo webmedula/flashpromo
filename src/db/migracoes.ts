@@ -96,4 +96,59 @@ export const MIGRACOES: Array<{ id: string; sql: string }> = [
       CREATE INDEX auditoria_conta ON auditoria(conta_id, em DESC);
     `,
   },
+  {
+    id: '002_adesao_custos_planos',
+    sql: `
+      -- Plano pago: ate quando a assinatura vale. NULL = sem vencimento (piloto). Enquanto a cobranca
+      -- automatica nao existe, quem recebe o pagamento ajusta isto pelo comando "npm run plano".
+      ALTER TABLE contas ADD COLUMN assinatura_ate timestamptz;
+      -- % de imposto sobre a venda informado pelo cliente (Simples etc.). NULL = nao informado.
+      ALTER TABLE contas ADD COLUMN imposto_pct numeric(5,2) CHECK (imposto_pct >= 0 AND imposto_pct < 100);
+      -- Quem ligou o "aderir pelo painel" e quando aceitou o aviso de que isso muda precos no ML.
+      ALTER TABLE contas ADD COLUMN adesao_aceita_em timestamptz;
+      ALTER TABLE contas ADD COLUMN adesao_aceita_por uuid;
+
+      -- Custo do produto por anuncio, digitado ou colado de planilha pelo cliente.
+      CREATE TABLE custos (
+        conta_id uuid NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
+        item_id text NOT NULL,
+        custo numeric(12,2) NOT NULL CHECK (custo >= 0),
+        atualizado_em timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (conta_id, item_id)
+      );
+
+      -- Simulacao de adesao: o pedido exato que sera enviado ao ML, valido por 30 minutos e por um uso.
+      CREATE TABLE simulacoes (
+        token_hash text PRIMARY KEY,
+        conta_id uuid NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
+        conexao_id uuid NOT NULL,
+        usuario_id uuid NOT NULL,
+        dados jsonb NOT NULL,
+        expira_em timestamptz NOT NULL,
+        FOREIGN KEY (conta_id, conexao_id) REFERENCES conexoes_ml(conta_id, id) ON DELETE CASCADE
+      );
+
+      -- Toda adesao pedida: quem clicou, o que foi enviado, o que o ML respondeu (aceite ou recusa).
+      CREATE TABLE adesoes (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        conta_id uuid NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
+        conexao_id uuid NOT NULL,
+        usuario_id uuid,
+        quando timestamptz NOT NULL DEFAULT now(),
+        item_id text NOT NULL,
+        titulo text,
+        tipo text NOT NULL,
+        promocao_id text,
+        nome text,
+        corpo jsonb NOT NULL,
+        preco_final numeric(12,2),
+        status text NOT NULL CHECK (status IN ('sucesso', 'erro')),
+        resposta_ml jsonb,
+        erro text,
+        conta jsonb,
+        FOREIGN KEY (conta_id, conexao_id) REFERENCES conexoes_ml(conta_id, id) ON DELETE CASCADE
+      );
+      CREATE INDEX adesoes_conta ON adesoes(conta_id, quando DESC);
+    `,
+  },
 ];
