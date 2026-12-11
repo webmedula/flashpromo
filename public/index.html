@@ -4,455 +4,495 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FlashPromo</title>
+<meta name="description" content="Saiba quais promoções do Mercado Livre dão lucro antes de aderir. Veja quanto você recebe em cada venda, receba alertas de prejuízo e prazos e participe direto pelo painel.">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#E11D48">
+<meta property="og:title" content="FlashPromo: promoções do Mercado Livre que dão lucro">
+<meta property="og:description" content="Veja quanto você recebe e o lucro de cada promoção antes de aderir.">
+<meta property="og:image" content="/apple-touch-icon.png">
 <style>
-  :root { --tinta:#1c2430; --suave:#5d6b7c; --linha:#dfe5ec; --fundo:#f5f7fa; --marca:#2456d6; --bom:#0f7a43; --ruim:#b3261e; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--tinta); background:var(--fundo); }
-  header { background:#fff; border-bottom:1px solid var(--linha); padding:12px 24px; display:flex; align-items:center; gap:16px; }
-  header strong { font-size:17px; }
-  header .marca { display:flex; align-items:center; gap:10px; }
-  header .marca img { width:30px; height:30px; display:block; }
-  header .espaco { flex:1; }
-  main { max-width:1240px; margin:24px auto; padding:0 20px; }
-  .cartao { background:#fff; border:1px solid var(--linha); border-radius:10px; padding:20px; margin-bottom:16px; }
-  .estreito { max-width:420px; margin:60px auto; }
-  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:16px; margin:0 0 12px; }
-  p { margin:6px 0; } .suave { color:var(--suave); }
-  label { display:block; font-size:13px; color:var(--suave); margin:12px 0 4px; }
-  input { width:100%; padding:9px 10px; border:1px solid var(--linha); border-radius:7px; font:inherit; }
-  button, .botao { display:inline-block; background:var(--marca); color:#fff; border:0; border-radius:7px; padding:9px 16px; font:inherit; font-weight:600; cursor:pointer; text-decoration:none; }
-  button.fraco { background:#fff; color:var(--tinta); border:1px solid var(--linha); font-weight:500; }
-  button:disabled { opacity:.55; cursor:default; }
-  .erro { color:var(--ruim); margin-top:10px; min-height:1.4em; }
-  .aviso { background:#fff8e1; border:1px solid #f0dca0; border-radius:8px; padding:10px 14px; margin-bottom:16px; }
-  .filtros { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-  .filtros button { background:#fff; color:var(--tinta); border:1px solid var(--linha); font-weight:500; padding:6px 12px; }
-  .filtros button.ativo { background:var(--tinta); color:#fff; border-color:var(--tinta); }
-  table { width:100%; border-collapse:collapse; }
-  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--linha); vertical-align:top; }
-  th { font-size:12px; color:var(--suave); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
-  td.num, th.num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
-  th.num { white-space:normal; }
-  .bom { color:var(--bom); font-weight:600; } .ruim { color:var(--ruim); font-weight:600; }
-  .etiqueta { display:inline-block; white-space:nowrap; font-size:12px; padding:1px 8px; border-radius:20px; background:#eef2f7; color:var(--suave); }
-  .rolagem { overflow-x:auto; }
-  dialog { border:1px solid var(--linha); border-radius:12px; padding:22px; max-width:520px; width:calc(100% - 32px); }
-  dialog::backdrop { background:rgba(20,28,40,.45); }
-  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 16px; margin:12px 0; } dt { color:var(--suave); } dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
-  textarea { width:100%; min-height:110px; padding:9px 10px; border:1px solid var(--linha); border-radius:7px; font:13px/1.4 ui-monospace, monospace; }
-  td input { width:110px; padding:5px 8px; text-align:right; }
-  button.pequeno { padding:5px 12px; font-size:13px; }
-  .linha-flex { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-  [hidden] { display:none !important; }
+  :root {
+    --tinta:#14161c; --tinta-2:#3b4150; --suave:#6b7280; --linha:#ececf1; --fundo:#fbfaf9;
+    --coral:#fb7185; --rubi:#e11d48; --rubi-escuro:#be123c; --rosa-claro:#fff1f3;
+    --bom:#0f8a4b; --bom-claro:#e8f7ef; --ruim:#c81e3a; --ruim-claro:#fdecef;
+    --raio:18px; --sombra:0 1px 2px rgba(20,22,28,.04), 0 12px 32px -12px rgba(20,22,28,.14);
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; font:16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; color:var(--tinta); background:var(--fundo); -webkit-font-smoothing:antialiased; }
+  a { color:inherit; }
+  img { display:block; }
+  .container { max-width:1160px; margin:0 auto; padding:0 24px; }
+  h1, h2, h3 { letter-spacing:-.025em; line-height:1.1; margin:0; }
+  .num { font-variant-numeric:tabular-nums; }
+
+  /* botoes */
+  .btn { display:inline-flex; align-items:center; gap:8px; padding:12px 20px; border-radius:12px; font-weight:650; font-size:15px; text-decoration:none; border:1px solid transparent; transition:transform .15s ease, box-shadow .15s ease, background .15s ease; white-space:nowrap; }
+  .btn:hover { transform:translateY(-1px); }
+  .btn-primario { background:linear-gradient(135deg, var(--coral), var(--rubi)); color:#fff; box-shadow:0 8px 20px -8px rgba(225,29,72,.6); }
+  .btn-primario:hover { box-shadow:0 12px 26px -8px rgba(225,29,72,.7); }
+  .btn-claro { background:#fff; border-color:var(--linha); color:var(--tinta); }
+  .btn-claro:hover { border-color:#d6d6de; }
+  .btn-grande { padding:15px 26px; font-size:16px; border-radius:14px; }
+  .btn:focus-visible { outline:3px solid rgba(225,29,72,.35); outline-offset:2px; }
+
+  /* topo */
+  .topo { position:sticky; top:0; z-index:20; background:rgba(251,250,249,.82); backdrop-filter:saturate(1.4) blur(12px); -webkit-backdrop-filter:saturate(1.4) blur(12px); border-bottom:1px solid transparent; transition:border-color .2s; }
+  .topo.rolou { border-bottom-color:var(--linha); }
+  .topo .container { display:flex; align-items:center; gap:28px; height:68px; }
+  .marca { display:flex; align-items:center; gap:10px; text-decoration:none; font-weight:750; font-size:19px; letter-spacing:-.02em; }
+  .marca img { width:34px; height:34px; }
+  .menu { display:flex; gap:24px; font-size:15px; color:var(--tinta-2); }
+  .menu a { text-decoration:none; } .menu a:hover { color:var(--rubi); }
+  .topo .espaco { flex:1; }
+  .topo .acoes { display:flex; gap:10px; align-items:center; }
+  .topo .entrar { text-decoration:none; font-weight:600; font-size:15px; padding:10px 12px; }
+  .topo .entrar:hover { color:var(--rubi); }
+  .topo .btn { padding:10px 16px; }
+  .so-estreito { display:none; }
+
+  /* hero */
+  .hero { position:relative; overflow:hidden; overflow:clip; padding:72px 0 96px; }
+  .hero::before { content:""; position:absolute; inset:-200px -10% auto auto; width:780px; height:780px; background:radial-gradient(closest-side, rgba(251,113,133,.28), rgba(251,113,133,0)); pointer-events:none; }
+  .hero .container { position:relative; display:grid; grid-template-columns:1.05fr 1fr; gap:56px; align-items:center; }
+  .selo { display:inline-flex; align-items:center; gap:8px; padding:6px 12px 6px 8px; border-radius:999px; background:#fff; border:1px solid var(--linha); font-size:13.5px; font-weight:600; color:var(--tinta-2); box-shadow:var(--sombra); }
+  .selo b { background:var(--rosa-claro); color:var(--rubi); border-radius:999px; padding:2px 8px; font-size:12px; }
+  .hero h1 { font-size:clamp(36px, 4.6vw, 56px); font-weight:800; margin:22px 0 20px; }
+  .hero h1 em { font-style:normal; background:linear-gradient(135deg, var(--coral), var(--rubi)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero .lead { font-size:19px; color:var(--tinta-2); max-width:540px; margin:0 0 30px; }
+  .hero .ctas { display:flex; flex-wrap:wrap; gap:12px; }
+  .hero .miudo { margin-top:18px; font-size:14px; color:var(--suave); display:flex; flex-wrap:wrap; gap:6px 18px; }
+  .hero .miudo span::before { content:"✓"; color:var(--bom); font-weight:800; margin-right:6px; }
+
+  /* maquete do painel */
+  .maquete { position:relative; }
+  .janela { background:#fff; border:1px solid var(--linha); border-radius:22px; box-shadow:0 2px 4px rgba(20,22,28,.04), 0 40px 80px -30px rgba(20,22,28,.35); overflow:hidden; transform:perspective(1600px) rotateY(-6deg) rotateX(2deg); transform-origin:left center; }
+  .janela-topo { display:flex; align-items:center; gap:7px; padding:12px 16px; border-bottom:1px solid var(--linha); background:#fcfcfd; }
+  .janela-topo i { width:10px; height:10px; border-radius:50%; background:#e4e4ea; }
+  .janela-topo span { margin-left:10px; font-size:12px; color:var(--suave); }
+  .janela-corpo { padding:18px; }
+  .abas { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+  .abas span { font-size:12px; padding:5px 10px; border-radius:999px; border:1px solid var(--linha); color:var(--tinta-2); }
+  .abas span.ativa { background:var(--tinta); border-color:var(--tinta); color:#fff; }
+  .linha-promo { display:grid; grid-template-columns:40px 1fr auto; gap:12px; align-items:center; padding:12px; border:1px solid var(--linha); border-radius:14px; margin-bottom:10px; }
+  .linha-promo .foto { width:40px; height:40px; border-radius:10px; background:linear-gradient(135deg,#f1f1f5,#e6e6ec); display:grid; place-items:center; font-size:18px; }
+  .linha-promo .tit { font-size:13.5px; font-weight:650; line-height:1.3; }
+  .linha-promo .sub { font-size:12px; color:var(--suave); }
+  .linha-promo .val { text-align:right; font-size:12px; color:var(--suave); }
+  .linha-promo .val b { display:block; font-size:15px; }
+  .linha-promo .val b.bom { color:var(--bom); } .linha-promo .val b.ruim { color:var(--ruim); }
+  .pilula { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; margin-left:6px; vertical-align:1px; }
+  .pilula.bom { background:var(--bom-claro); color:var(--bom); }
+  .pilula.ruim { background:var(--ruim-claro); color:var(--ruim); }
+  .pilula.prazo { background:#fff6e5; color:#a35a00; }
+  .flutuante { position:absolute; background:#fff; border:1px solid var(--linha); border-radius:16px; box-shadow:var(--sombra); padding:12px 14px; font-size:13px; display:flex; gap:10px; align-items:center; }
+  .flutuante .ic { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; font-size:17px; flex:none; }
+  .flutuante b { display:block; font-size:13.5px; }
+  .flutuante small { color:var(--suave); }
+  .flut-1 { left:-34px; bottom:-26px; }
+  .flut-1 .ic { background:var(--rosa-claro); }
+  .flut-2 { right:-18px; top:-22px; }
+  .flut-2 .ic { background:var(--bom-claro); }
+  .legenda-ex { margin:44px 0 0; font-size:12px; color:var(--suave); text-align:right; }
+
+  /* secoes */
+  section.bloco { padding:96px 0; }
+  .cabeca { max-width:680px; margin:0 auto 56px; text-align:center; }
+  .sobre { display:inline-block; font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--rubi); margin-bottom:14px; }
+  .cabeca h2 { font-size:clamp(30px, 3.6vw, 44px); font-weight:800; margin-bottom:16px; }
+  .cabeca p { font-size:18px; color:var(--tinta-2); margin:0; }
+
+  /* dores */
+  .dores { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; }
+  .dor { background:#fff; border:1px solid var(--linha); border-radius:var(--raio); padding:28px; }
+  .dor .ic { font-size:26px; margin-bottom:14px; }
+  .dor h3 { font-size:19px; margin-bottom:8px; }
+  .dor p { margin:0; color:var(--tinta-2); font-size:15.5px; }
+
+  /* como funciona (escuro) */
+  .escuro { background:var(--tinta); color:#f3f4f6; position:relative; overflow:hidden; }
+  .escuro::before { content:""; position:absolute; right:-240px; top:-240px; width:640px; height:640px; background:radial-gradient(closest-side, rgba(251,113,133,.22), rgba(251,113,133,0)); }
+  .escuro .cabeca p { color:#b6bac4; }
+  .escuro .sobre { color:var(--coral); }
+  .passos { position:relative; display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; counter-reset:passo; }
+  .passo { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09); border-radius:var(--raio); padding:30px; }
+  .passo::before { counter-increment:passo; content:counter(passo); display:grid; place-items:center; width:40px; height:40px; border-radius:12px; background:linear-gradient(135deg, var(--coral), var(--rubi)); color:#fff; font-weight:800; margin-bottom:18px; }
+  .passo h3 { font-size:20px; margin-bottom:8px; color:#fff; }
+  .passo p { margin:0; color:#b6bac4; font-size:15.5px; }
+
+  /* recursos */
+  .recursos { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; }
+  .recurso { background:#fff; border:1px solid var(--linha); border-radius:var(--raio); padding:28px; transition:border-color .2s, box-shadow .2s, transform .2s; }
+  .recurso:hover { border-color:#f6c3cc; box-shadow:var(--sombra); transform:translateY(-2px); }
+  .recurso .ic { width:44px; height:44px; border-radius:12px; background:var(--rosa-claro); display:grid; place-items:center; margin-bottom:16px; }
+  .recurso .ic svg { width:22px; height:22px; stroke:var(--rubi); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .recurso h3 { font-size:18px; margin-bottom:8px; }
+  .recurso p { margin:0; color:var(--tinta-2); font-size:15px; }
+  .recurso.destaque { grid-column:span 2; display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:center; background:linear-gradient(135deg,#fff, var(--rosa-claro)); }
+  .conta { background:#fff; border:1px solid var(--linha); border-radius:14px; padding:16px 18px; font-size:14px; }
+  .conta div { display:flex; justify-content:space-between; padding:5px 0; }
+  .conta div { gap:12px; } .conta div span:first-child { color:var(--suave); }
+  .conta div span:last-child { white-space:nowrap; }
+  .conta .total { border-top:1px dashed #e2e2e8; margin-top:6px; padding-top:10px; font-weight:750; }
+  .conta .total span:last-child { color:var(--bom); }
+
+  /* planos */
+  .planos { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; align-items:stretch; }
+  .plano { position:relative; background:#fff; border:1px solid var(--linha); border-radius:22px; padding:32px 28px; display:flex; flex-direction:column; }
+  .plano.popular { border:2px solid var(--rubi); box-shadow:0 30px 60px -30px rgba(225,29,72,.45); }
+  .plano .tag { position:absolute; top:-13px; left:28px; background:linear-gradient(135deg, var(--coral), var(--rubi)); color:#fff; font-size:12px; font-weight:700; padding:4px 12px; border-radius:999px; }
+  .plano h3 { font-size:20px; }
+  .plano .para { color:var(--suave); font-size:14.5px; margin:6px 0 20px; min-height:44px; }
+  .preco { display:flex; align-items:baseline; gap:4px; margin-bottom:24px; }
+  .preco small { font-size:16px; font-weight:600; color:var(--tinta-2); }
+  .preco strong { font-size:46px; font-weight:800; letter-spacing:-.03em; }
+  .preco span { color:var(--suave); font-size:15px; }
+  .plano ul { list-style:none; padding:0; margin:0 0 28px; display:grid; gap:11px; font-size:15px; }
+  .plano li { display:flex; gap:10px; align-items:flex-start; }
+  .plano li::before { content:""; flex:none; width:20px; height:20px; margin-top:2px; border-radius:50%; background:var(--bom-claro) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.5 2.5L14 7.5' fill='none' stroke='%230f8a4b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat; }
+  .plano li.nao { color:var(--suave); }
+  .plano li.nao::before { background:#f3f3f6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 10h6' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat; }
+  .plano .btn { margin-top:auto; justify-content:center; }
+  .piloto { margin:28px auto 0; max-width:900px; display:flex; gap:18px; align-items:center; justify-content:space-between; flex-wrap:wrap; background:var(--tinta); color:#fff; border-radius:20px; padding:22px 26px; }
+  .piloto > div { flex:1 1 420px; } .piloto p { margin:0; color:#c9ccd4; font-size:15px; }
+  .piloto b { color:#fff; font-size:17px; display:block; }
+
+  /* duvidas */
+  .duvidas { max-width:780px; margin:0 auto; }
+  details { background:#fff; border:1px solid var(--linha); border-radius:16px; padding:0 22px; margin-bottom:12px; }
+  summary { cursor:pointer; list-style:none; padding:20px 0; font-weight:650; font-size:16.5px; display:flex; justify-content:space-between; gap:16px; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:"+"; font-size:22px; line-height:1; color:var(--rubi); transition:transform .2s; }
+  details[open] summary::after { transform:rotate(45deg); }
+  details p { margin:0 0 20px; color:var(--tinta-2); }
+
+  /* chamada final */
+  .final { padding:0 0 96px; }
+  .final .caixa { position:relative; overflow:hidden; border-radius:28px; padding:64px 40px; text-align:center; color:#fff; background:linear-gradient(135deg, var(--coral) 0%, var(--rubi) 55%, var(--rubi-escuro) 100%); }
+  .final .caixa::before { content:""; position:absolute; inset:-40% -10% auto auto; width:520px; height:520px; border-radius:50%; background:rgba(255,255,255,.10); }
+  .final h2 { position:relative; font-size:clamp(28px, 3.6vw, 42px); font-weight:800; margin-bottom:14px; }
+  .final p { position:relative; font-size:18px; color:#ffe4e8; margin:0 auto 30px; max-width:560px; }
+  .final .btn { position:relative; background:#fff; color:var(--rubi); box-shadow:0 10px 30px -10px rgba(0,0,0,.35); }
+  .final .btn-fantasma { background:transparent; color:#fff; border-color:rgba(255,255,255,.5); box-shadow:none; }
+  .final .ctas { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; }
+
+  footer { border-top:1px solid var(--linha); padding:36px 0 44px; font-size:14px; color:var(--suave); }
+  footer .container { display:flex; gap:20px 32px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+  footer .links { display:flex; gap:20px; }
+  footer .links a { text-decoration:none; } footer .links a:hover { color:var(--rubi); }
+  footer .aviso { flex-basis:100%; font-size:12.5px; }
+
+  /* entrada suave */
+  .surge { opacity:0; transform:translateY(18px); transition:opacity .7s ease, transform .7s ease; }
+  .surge.visivel { opacity:1; transform:none; }
+  @media (prefers-reduced-motion: reduce) { .surge { opacity:1; transform:none; transition:none; } html { scroll-behavior:auto; } .btn, .recurso { transition:none; } }
+
+  @media (max-width: 960px) {
+    .menu { display:none; }
+    .hero { padding:44px 0 72px; }
+    .hero .container { grid-template-columns:1fr; gap:56px; }
+    .janela { transform:none; }
+    .flut-1 { left:-6px; } .flut-2 { right:-6px; }
+    .dores, .passos, .recursos, .planos { grid-template-columns:1fr; }
+    .recurso.destaque { grid-column:auto; grid-template-columns:1fr; }
+    .plano.popular { order:-1; }
+    section.bloco { padding:72px 0; }
+  }
+  @media (max-width: 520px) {
+    .container { padding:0 18px; }
+    .topo .entrar { padding:10px 4px; }
+    .topo .btn { padding:9px 12px; font-size:14px; }
+    .topo .acoes .so-largo { display:none; } .topo .acoes .so-estreito { display:inline; }
+    .topo .container { gap:12px; } .marca { font-size:17px; } .marca img { width:30px; height:30px; }
+    .hero .lead { font-size:17px; }
+    .hero .ctas .btn { flex:1; justify-content:center; }
+    .flutuante { position:static; margin-top:12px; }
+    .final .caixa { padding:48px 22px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <span class="marca"><img src="/logo.svg" alt=""><strong>FlashPromo</strong></span><span class="suave">promoções do Mercado Livre</span>
-  <span class="espaco"></span>
-  <span id="quem" class="suave"></span>
-  <button id="sair" class="fraco" hidden>Sair</button>
+
+<header class="topo" id="topo">
+  <div class="container">
+    <a class="marca" href="/"><img src="/logo.svg" alt="" width="34" height="34">FlashPromo</a>
+    <nav class="menu" aria-label="Seções">
+      <a href="#como-funciona">Como funciona</a>
+      <a href="#recursos">Recursos</a>
+      <a href="#planos">Planos</a>
+      <a href="#duvidas">Dúvidas</a>
+    </nav>
+    <span class="espaco"></span>
+    <div class="acoes">
+      <a class="entrar" href="/painel">Entrar</a>
+      <a class="btn btn-primario" href="/painel?cadastro=1"><span class="so-largo">Começar grátis</span><span class="so-estreito">Criar conta</span></a>
+    </div>
+  </div>
 </header>
 
 <main>
-  <!-- entrar / cadastrar -->
-  <section id="tela-entrar" class="cartao estreito" hidden>
-    <h1 id="titulo-entrar">Entrar</h1>
-    <p class="suave" id="sub-entrar">Veja quais promoções do Mercado Livre valem a pena.</p>
-    <form id="form-entrar">
-      <div id="campos-cadastro" hidden>
-        <label for="nome">Seu nome</label><input id="nome" autocomplete="name">
-        <label for="loja">Nome da loja</label><input id="loja" autocomplete="organization">
+  <!-- HERO -->
+  <section class="hero">
+    <div class="container">
+      <div>
+        <span class="selo"><b>Novo</b> Para vendedores do Mercado Livre</span>
+        <h1>Saiba quais promoções <em>dão lucro</em> antes de aderir.</h1>
+        <p class="lead">O FlashPromo lê as promoções dos seus anúncios, mostra quanto você recebe e quanto lucra em cada venda, e avisa quando uma proposta vai dar prejuízo ou está perto do prazo.</p>
+        <div class="ctas">
+          <a class="btn btn-primario btn-grande" href="/painel?cadastro=1">Começar piloto grátis</a>
+          <a class="btn btn-claro btn-grande" href="#como-funciona">Ver como funciona</a>
+        </div>
+        <div class="miudo"><span>Piloto sem custo</span><span>Sem cartão de crédito</span><span>Não precisa de ERP</span></div>
       </div>
-      <label for="email">E-mail</label><input id="email" type="email" autocomplete="email" required>
-      <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required minlength="8">
-      <p class="erro" id="erro-entrar" role="alert"></p>
-      <button id="botao-entrar">Entrar</button>
-      <button type="button" class="fraco" id="trocar-modo">Criar conta</button>
-    </form>
-  </section>
 
-  <!-- painel -->
-  <section id="tela-painel" hidden>
-    <div id="aviso" class="aviso" hidden></div>
-
-    <div class="cartao" id="cartao-ml">
-      <h2>Conta do Mercado Livre</h2>
-      <div id="ml-sem" hidden>
-        <p>Ligue a sua conta do Mercado Livre para o sistema ler as promoções dos seus anúncios. Você autoriza na tela do próprio Mercado Livre e pode desligar quando quiser.</p>
-        <p><a class="botao" href="/oauth/ml/login">Conectar Mercado Livre</a></p>
+      <div class="maquete" aria-hidden="true">
+        <div class="janela">
+          <div class="janela-topo"><i></i><i></i><i></i><span>Promoções dos seus anúncios</span></div>
+          <div class="janela-corpo">
+            <div class="abas"><span>Vale a pena (2)</span><span class="ativa">Todas as propostas (3)</span><span>Já participando</span></div>
+            <div class="linha-promo">
+              <div class="foto">🎧</div>
+              <div><div class="tit">Fone Bluetooth X200<span class="pilula bom">Vale a pena</span></div><div class="sub">Oferta relâmpago · parte bancada pela plataforma</div></div>
+              <div class="val num">lucro por venda<b class="bom">+ R$ 18,40</b></div>
+            </div>
+            <div class="linha-promo">
+              <div class="foto">⌚</div>
+              <div><div class="tit">Relógio Smart Fit 3<span class="pilula prazo">Prazo: amanhã</span></div><div class="sub">Oferta do dia · aderir até 12/12</div></div>
+              <div class="val num">lucro por venda<b class="bom">+ R$ 9,15</b></div>
+            </div>
+            <div class="linha-promo">
+              <div class="foto">🔌</div>
+              <div><div class="tit">Carregador Turbo 65W<span class="pilula ruim">Prejuízo</span></div><div class="sub">Campanha · desconto de 25%</div></div>
+              <div class="val num">lucro por venda<b class="ruim">− R$ 4,70</b></div>
+            </div>
+          </div>
+        </div>
+        <div class="flutuante flut-2"><span class="ic">💰</span><div><b>Você recebe R$ 112,30</b><small>já com tarifa e frete</small></div></div>
+        <div class="flutuante flut-1"><span class="ic">✉️</span><div><b>Resumo das 8h</b><small>3 promoções valem a pena hoje</small></div></div>
+        <p class="legenda-ex">Tela ilustrativa, com produtos e valores de exemplo.</p>
       </div>
-      <div id="ml-com" hidden>
-        <p><strong id="ml-apelido"></strong> <span class="etiqueta" id="ml-status"></span></p>
-        <p class="suave" id="ml-varredura"></p>
-        <p>
-          <button id="varrer">Atualizar agora</button>
-          <a class="botao" id="reconectar" href="/oauth/ml/login" hidden>Conectar de novo</a>
-          <button id="desconectar" class="fraco">Desconectar</button>
-        </p>
-      </div>
-    </div>
-
-    <div class="cartao" id="cartao-plano">
-      <div class="linha-flex">
-        <h2 style="margin:0">Plano <span id="plano-nome"></span></h2>
-        <span class="suave" id="plano-situacao"></span>
-      </div>
-      <p class="suave" id="plano-detalhe"></p>
-    </div>
-
-    <div class="cartao" id="cartao-promos" hidden>
-      <h2>Promoções dos seus anúncios</h2>
-      <div class="filtros" id="filtros"></div>
-      <p class="suave" id="resumo"></p>
-      <div class="rolagem">
-        <table>
-          <thead><tr><th>Anúncio</th><th>Promoção</th><th class="num">Preço hoje</th><th class="num">Preço na promoção</th><th class="num">Você recebe hoje</th><th class="num">Você recebe na promoção</th><th class="num">Diferença por venda</th><th class="num" id="th-lucro">Lucro por venda</th><th></th></tr></thead>
-          <tbody id="linhas"></tbody>
-        </table>
-      </div>
-      <p class="suave">"Você recebe" é uma estimativa: preço + parte bancada pelo Mercado Livre − tarifa − frete grátis. Pode diferir alguns centavos da tela do Mercado Livre. Lucro com * ainda não desconta o imposto (informe o % em "Custo dos produtos").</p>
-    </div>
-
-    <div class="cartao" id="cartao-adesao" hidden>
-      <h2>Aderir pelo painel</h2>
-      <p id="adesao-texto"></p>
-      <p><button id="adesao-botao" class="fraco"></button></p>
-      <div id="adesao-historico" hidden>
-        <h2 style="margin-top:18px">Adesões feitas</h2>
-        <div class="rolagem"><table><thead><tr><th>Quando</th><th>Anúncio</th><th>Promoção</th><th class="num">Preço</th><th>Resultado</th></tr></thead><tbody id="adesoes"></tbody></table></div>
-      </div>
-    </div>
-
-    <div class="cartao" id="cartao-email" hidden>
-      <h2>E-mail diário</h2>
-      <p id="email-texto"></p>
-      <p class="linha-flex"><button id="email-botao" class="fraco"></button><button id="email-teste" class="fraco">Enviar o de hoje para mim agora</button><span class="suave" id="email-msg"></span></p>
-    </div>
-
-    <div class="cartao" id="cartao-custos" hidden>
-      <h2>Custo dos produtos e lucro</h2>
-      <p class="suave">Informe quanto cada produto custa para você. Com o custo, cada promoção mostra o lucro por venda e avisa quando dá prejuízo.</p>
-      <div class="linha-flex">
-        <label for="imposto" style="margin:0">Imposto sobre a venda (%)</label>
-        <input id="imposto" style="width:90px" inputmode="decimal" placeholder="ex.: 6">
-        <button id="salvar-imposto" class="fraco pequeno">Salvar</button>
-      </div>
-      <div class="rolagem" style="margin-top:12px"><table><thead><tr><th>Anúncio</th><th class="num">Preço hoje</th><th class="num">Custo (R$)</th></tr></thead><tbody id="custos"></tbody></table></div>
-      <p><button id="salvar-custos">Salvar custos</button> <span class="suave" id="custos-msg"></span></p>
-      <details>
-        <summary>Colar da planilha</summary>
-        <p class="suave">Uma linha por anúncio: código do anúncio e custo, separados por ponto e vírgula ou tabulação. Exemplo: MLB1234567890;45,90</p>
-        <textarea id="colar"></textarea>
-        <p><button id="salvar-colar" class="fraco">Gravar o que colei</button></p>
-      </details>
     </div>
   </section>
 
-  <dialog id="dialogo">
-    <h2 id="dlg-titulo">Participar da promoção</h2>
-    <p id="dlg-sub" class="suave"></p>
-    <dl id="dlg-conta"></dl>
-    <div id="dlg-avisos"></div>
-    <p class="erro" id="dlg-erro" role="alert"></p>
-    <p class="linha-flex"><button id="dlg-aderir">Aderir agora</button><button id="dlg-fechar" class="fraco">Cancelar</button></p>
-  </dialog>
+  <!-- DORES -->
+  <section class="bloco" style="padding-top:24px">
+    <div class="container">
+      <div class="cabeca surge">
+        <span class="sobre">O problema</span>
+        <h2>Toda semana chegam propostas novas. Quais valem a pena?</h2>
+        <p>Desconto, parte bancada pela plataforma, tarifa e frete grátis mudam o valor que cai na sua conta. Fazer essa conta anúncio por anúncio toma tempo e é fácil errar.</p>
+      </div>
+      <div class="dores">
+        <div class="dor surge"><div class="ic">🧮</div><h3>Conta que não fecha</h3><p>O preço da promoção não é o que você recebe. Sem descontar tarifa e frete, uma oferta que parece boa pode tirar dinheiro de cada venda.</p></div>
+        <div class="dor surge"><div class="ic">⏰</div><h3>Prazo que passa</h3><p>Propostas boas têm data para aderir. Quando você vê, o prazo já acabou e a oportunidade foi para o concorrente.</p></div>
+        <div class="dor surge"><div class="ic">📉</div><h3>Prejuízo sem perceber</h3><p>Aderir no impulso a uma campanha com desconto alto pode vender muito e lucrar nada, ou pior, dar prejuízo.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMO FUNCIONA -->
+  <section class="bloco escuro" id="como-funciona">
+    <div class="container">
+      <div class="cabeca surge">
+        <span class="sobre">Como funciona</span>
+        <h2>Em poucos minutos você sabe o que fazer com cada promoção</h2>
+        <p>Sem planilha e sem instalar nada.</p>
+      </div>
+      <div class="passos">
+        <div class="passo surge"><h3>Conecte sua conta</h3><p>Você autoriza o acesso na tela oficial do Mercado Livre. Não pedimos sua senha de lá, e você pode desconectar quando quiser.</p></div>
+        <div class="passo surge"><h3>Veja o que vale a pena</h3><p>O FlashPromo lê as promoções de todos os seus anúncios e calcula quanto você recebe e o lucro de cada venda, já com tarifa, frete e imposto.</p></div>
+        <div class="passo surge"><h3>Decida e participe</h3><p>Filtre o que dá lucro, simule e participe pelo próprio painel. Todo dia às 8h chega um e-mail com as oportunidades do dia.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RECURSOS -->
+  <section class="bloco" id="recursos">
+    <div class="container">
+      <div class="cabeca surge">
+        <span class="sobre">Recursos</span>
+        <h2>Tudo o que você precisa para decidir rápido</h2>
+        <p>Feito por quem vende no Mercado Livre e cansou de fazer conta na mão.</p>
+      </div>
+      <div class="recursos">
+        <div class="recurso destaque surge">
+          <div>
+            <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
+            <h3>"Você recebe" igual ao que cai na conta</h3>
+            <p>Para cada promoção, o valor líquido da venda: preço da oferta, mais a parte que a plataforma banca, menos tarifa e frete grátis. Informe o custo do produto e o seu imposto e veja o lucro de verdade.</p>
+          </div>
+          <div class="conta num" aria-label="Exemplo de cálculo">
+            <div><span>Preço na promoção</span><span>R$ 149,90</span></div>
+            <div><span>Parte bancada pela plataforma</span><span>+ R$ 10,00</span></div>
+            <div><span>Tarifa de venda</span><span>− R$ 25,48</span></div>
+            <div><span>Frete grátis</span><span>− R$ 22,12</span></div>
+            <div class="total"><span>Você recebe</span><span>R$ 112,30</span></div>
+            <div><span>Custo do produto + imposto</span><span>− R$ 93,90</span></div>
+            <div class="total"><span>Lucro por venda</span><span>R$ 18,40</span></div>
+          </div>
+        </div>
+        <div class="recurso surge">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg></div>
+          <h3>Alerta de prejuízo</h3>
+          <p>Propostas que tiram dinheiro da venda ficam marcadas em vermelho, para você não aderir por engano.</p>
+        </div>
+        <div class="recurso surge">
+          <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <h3>Prazos sob controle</h3>
+          <p>Veja quais propostas estão com o prazo de adesão acabando e quais promoções suas terminam nos próximos dias.</p>
+        </div>
+        <div class="recurso surge">
+          <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></div>
+          <h3>E-mail diário às 8h</h3>
+          <p>Um resumo com as propostas novas que valem a pena, as que estão perto do prazo e as que dariam prejuízo.</p>
+        </div>
+        <div class="recurso surge">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></div>
+          <h3>Participe pelo painel</h3>
+          <p>Simule antes e participe da promoção com um clique, com travas de segurança por conta.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PLANOS -->
+  <section class="bloco" id="planos" style="padding-top:24px">
+    <div class="container">
+      <div class="cabeca surge">
+        <span class="sobre">Planos</span>
+        <h2>Um plano para cada tamanho de loja</h2>
+        <p>Comece pelo piloto grátis e escolha o plano depois de ver o resultado.</p>
+      </div>
+      <div class="planos">
+        <div class="plano surge">
+          <h3>Essencial</h3>
+          <p class="para">Para quem quer parar de perder prazo e enxergar o valor líquido.</p>
+          <div class="preco"><small>R$</small><strong class="num">79</strong><span>/mês</span></div>
+          <ul>
+            <li>Até 200 anúncios</li>
+            <li>1 conta do Mercado Livre</li>
+            <li>"Você recebe" em cada promoção</li>
+            <li>Alertas de prazo e e-mail diário</li>
+            <li class="nao">Lucro por venda</li>
+            <li class="nao">Participar pelo painel</li>
+          </ul>
+          <a class="btn btn-claro" href="/painel?cadastro=1">Começar grátis</a>
+        </div>
+        <div class="plano popular surge">
+          <span class="tag">Mais completo</span>
+          <h3>Profissional</h3>
+          <p class="para">Para quem quer decidir pelo lucro e participar sem sair do painel.</p>
+          <div class="preco"><small>R$</small><strong class="num">149</strong><span>/mês</span></div>
+          <ul>
+            <li>Até 1.000 anúncios</li>
+            <li>1 conta do Mercado Livre</li>
+            <li>"Você recebe" em cada promoção</li>
+            <li>Alertas de prazo e e-mail diário</li>
+            <li>Lucro por venda e alerta de prejuízo</li>
+            <li>Participar pelo painel</li>
+          </ul>
+          <a class="btn btn-primario" href="/painel?cadastro=1">Começar grátis</a>
+        </div>
+        <div class="plano surge">
+          <h3>Escala</h3>
+          <p class="para">Para operações com catálogo grande ou várias contas.</p>
+          <div class="preco"><small>R$</small><strong class="num">299</strong><span>/mês</span></div>
+          <ul>
+            <li>Até 5.000 anúncios</li>
+            <li>Até 5 contas do Mercado Livre</li>
+            <li>"Você recebe" em cada promoção</li>
+            <li>Alertas de prazo e e-mail diário</li>
+            <li>Lucro por venda e alerta de prejuízo</li>
+            <li>Participar pelo painel</li>
+          </ul>
+          <a class="btn btn-claro" href="/painel?cadastro=1">Começar grátis</a>
+        </div>
+      </div>
+      <div class="piloto surge">
+        <div><b>Piloto grátis com tudo liberado</b><p>Crie sua conta, conecte sua loja e use todos os recursos do Profissional sem pagar nada durante o piloto.</p></div>
+        <a class="btn btn-primario" href="/painel?cadastro=1">Quero participar</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- DUVIDAS -->
+  <section class="bloco" id="duvidas" style="padding-top:24px">
+    <div class="container">
+      <div class="cabeca surge">
+        <span class="sobre">Dúvidas</span>
+        <h2>Perguntas frequentes</h2>
+      </div>
+      <div class="duvidas surge">
+        <details>
+          <summary>É seguro conectar minha conta do Mercado Livre?</summary>
+          <p>Sim. A conexão é feita pela autorização oficial do Mercado Livre: você entra na tela deles e aprova o acesso. O FlashPromo nunca vê a sua senha de lá, guarda a autorização criptografada e você pode desconectar a qualquer momento, pelo painel ou pela sua conta do Mercado Livre.</p>
+        </details>
+        <details>
+          <summary>O FlashPromo adere às promoções sozinho?</summary>
+          <p>Não. Nada é feito sem você. Você vê a simulação e só participa quando clicar em "Participar". O recurso de participar pelo painel começa desligado e você liga quando quiser.</p>
+        </details>
+        <details>
+          <summary>O valor "você recebe" é exato?</summary>
+          <p>É uma estimativa feita com as mesmas regras da plataforma: preço da oferta, parte bancada, tarifa de venda e frete grátis. Pode variar alguns centavos em relação à tela do Mercado Livre.</p>
+        </details>
+        <details>
+          <summary>Preciso de ERP ou de planilha?</summary>
+          <p>Não. Basta conectar a conta. Para ver o lucro por venda, informe o custo de cada produto e o percentual de imposto direto no painel.</p>
+        </details>
+        <details>
+          <summary>Como funciona o piloto grátis?</summary>
+          <p>Você cria a conta, conecta sua loja e usa os recursos sem pagar nada durante o piloto. Depois, se quiser continuar, escolhe um dos planos.</p>
+        </details>
+        <details>
+          <summary>O FlashPromo é do Mercado Livre?</summary>
+          <p>Não. O FlashPromo é um serviço independente que usa a integração oficial que o Mercado Livre oferece para vendedores e parceiros.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHAMADA FINAL -->
+  <section class="final">
+    <div class="container">
+      <div class="caixa surge">
+        <h2>Pare de adivinhar. Participe só do que dá lucro.</h2>
+        <p>Crie sua conta em menos de um minuto e veja as promoções dos seus anúncios com a conta já feita.</p>
+        <div class="ctas">
+          <a class="btn btn-grande" href="/painel?cadastro=1">Começar piloto grátis</a>
+          <a class="btn btn-grande btn-fantasma" href="/painel">Já tenho conta</a>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
+
+<footer>
+  <div class="container">
+    <a class="marca" href="/"><img src="/logo.svg" alt="" width="28" height="28">FlashPromo</a>
+    <nav class="links" aria-label="Rodapé">
+      <a href="#planos">Planos</a>
+      <a href="#duvidas">Dúvidas</a>
+      <a href="/painel">Entrar</a>
+      <a href="/painel?cadastro=1">Criar conta</a>
+    </nav>
+    <p class="aviso">© <span id="ano">2026</span> FlashPromo. Serviço independente, sem vínculo com o Mercado Livre. Mercado Livre é marca de seus respectivos donos.</p>
+  </div>
+</footer>
 
 <script>
 (() => {
-  const $ = (id) => document.getElementById(id);
-  const brl = (v) => (v == null ? '—' : (v < 0 ? '−' : '') + 'R$ ' + Math.abs(v).toFixed(2).replace('.', ','));
-  let modoCadastro = false, eu = null, dados = null, filtro = 'vale', relogio = null;
-
-  async function api(metodo, url, corpo) {
-    const res = await fetch(url, { method: metodo, headers: corpo ? { 'Content-Type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined, credentials: 'same-origin' });
-    const d = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(d.mensagem || 'Erro ' + res.status), { status: res.status });
-    return d;
-  }
-
-  function mostrar(tela) {
-    $('tela-entrar').hidden = tela !== 'entrar';
-    $('tela-painel').hidden = tela !== 'painel';
-    $('sair').hidden = tela !== 'painel';
-    $('quem').textContent = tela === 'painel' && eu ? eu.conta.nome + ' · ' + eu.usuario.email : '';
-  }
-
-  function ajustarModo() {
-    $('campos-cadastro').hidden = !modoCadastro;
-    $('titulo-entrar').textContent = modoCadastro ? 'Criar conta' : 'Entrar';
-    $('botao-entrar').textContent = modoCadastro ? 'Criar conta' : 'Entrar';
-    $('trocar-modo').textContent = modoCadastro ? 'Já tenho conta' : 'Criar conta';
-    $('senha').autocomplete = modoCadastro ? 'new-password' : 'current-password';
-    $('erro-entrar').textContent = '';
-  }
-
-  $('trocar-modo').onclick = () => { modoCadastro = !modoCadastro; ajustarModo(); };
-  $('form-entrar').onsubmit = async (ev) => {
-    ev.preventDefault();
-    $('botao-entrar').disabled = true;
-    try {
-      const corpo = { email: $('email').value, senha: $('senha').value };
-      if (modoCadastro) Object.assign(corpo, { nome: $('nome').value, nomeDaLoja: $('loja').value });
-      await api('POST', modoCadastro ? '/api/cadastro' : '/api/login', corpo);
-      $('senha').value = '';
-      await carregar();
-    } catch (err) { $('erro-entrar').textContent = err.message; }
-    $('botao-entrar').disabled = false;
-  };
-  $('sair').onclick = async () => { await api('POST', '/api/logout').catch(() => {}); eu = null; clearTimeout(relogio); mostrar('entrar'); };
-  $('varrer').onclick = async () => {
-    $('varrer').disabled = true;
-    try { await api('POST', '/api/promocoes/varrer'); } catch (err) { avisar(err.message); }
-    await carregarPromocoes();
-  };
-  $('desconectar').onclick = async () => {
-    const c = eu.conexoesMl[0];
-    if (!c || !confirm('Desconectar a conta ' + (c.apelido || c.mlUserId) + '? As promoções lidas dela são apagadas.')) return;
-    try { await api('DELETE', '/api/ml/conexoes/' + c.id); } catch (err) { avisar(err.message); }
-    await carregar();
-  };
-
-  function avisar(texto) { $('aviso').textContent = texto; $('aviso').hidden = !texto; }
-
-  const FILTROS = [
-    ['vale', 'Vale a pena', (l) => l.situacao === 'proposta' && !l.semEfeito && l.diferencaPorVenda != null && l.diferencaPorVenda >= 0],
-    ['propostas', 'Todas as propostas', (l) => l.situacao === 'proposta'],
-    ['participando', 'Já participando', (l) => l.situacao === 'ativa' || l.situacao === 'programada'],
-    ['todas', 'Tudo', () => true],
-  ];
-  const ROTULO_SITUACAO = { proposta: 'Nova proposta', ativa: 'Ativa', programada: 'Programada', outra: 'Outra' };
-
-  function celula(tr, texto, classe) { const td = document.createElement('td'); td.textContent = texto; if (classe) td.className = classe; tr.appendChild(td); return td; }
-
-  function desenhar() {
-    const r = dados && dados.resultado;
-    $('cartao-promos').hidden = !r;
-    if (!r) return;
-    const temLucro = !!(dados.lucro && dados.lucro.disponivel);
-    $('th-lucro').hidden = !temLucro;
-    const itens = r.itens || [];
-    const barra = $('filtros'); barra.textContent = '';
-    for (const [id, nome, fn] of FILTROS) {
-      const b = document.createElement('button');
-      b.textContent = nome + ' (' + itens.filter(fn).length + ')';
-      if (id === filtro) b.className = 'ativo';
-      b.onclick = () => { filtro = id; desenhar(); };
-      barra.appendChild(b);
-    }
-    const fn = FILTROS.find((f) => f[0] === filtro)[2];
-    const visiveis = itens.filter(fn);
-    const sem = (r.semPromocao || []).length;
-    $('resumo').textContent = r.anunciosAnalisados + ' anúncio(s) lidos' + (sem ? ', ' + sem + ' sem promoção nenhuma' : '') + (r.truncado ? ' (limite do plano atingido)' : '') + (r.avisoDaApi ? '. ' + r.avisoDaApi : '.');
-    const corpo = $('linhas'); corpo.textContent = '';
-    if (!visiveis.length) { const tr = document.createElement('tr'); const td = celula(tr, 'Nada neste filtro.', 'suave'); td.colSpan = 9; corpo.appendChild(tr); }
-    for (const l of visiveis) {
-      const tr = document.createElement('tr');
-      const td = document.createElement('td');
-      const a = document.createElement(l.permalink && /^https:\/\//.test(l.permalink) ? 'a' : 'span');
-      a.textContent = l.titulo || l.itemId; if (a.tagName === 'A') { a.href = l.permalink; a.target = '_blank'; a.rel = 'noopener'; }
-      td.appendChild(a); td.appendChild(document.createElement('br'));
-      const id = document.createElement('span'); id.className = 'suave'; id.textContent = l.itemId; td.appendChild(id);
-      tr.appendChild(td);
-      const promo = document.createElement('td');
-      promo.textContent = (l.nome || l.rotulo) + ' ';
-      const et = document.createElement('span'); et.className = 'etiqueta'; et.textContent = ROTULO_SITUACAO[l.situacao] || l.situacao; promo.appendChild(et);
-      if (l.mlBanca) { promo.appendChild(document.createElement('br')); const m = document.createElement('span'); m.className = 'suave'; m.textContent = 'ML banca ' + brl(l.mlBanca); promo.appendChild(m); }
-      tr.appendChild(promo);
-      celula(tr, brl(l.precoAtual), 'num');
-      celula(tr, brl(l.precoProposto), 'num');
-      celula(tr, brl(l.voceRecebeHoje), 'num');
-      celula(tr, brl(l.voceRecebe), 'num');
-      const d = l.diferencaPorVenda;
-      celula(tr, l.semEfeito ? 'sem efeito' : d == null ? '—' : (d > 0 ? '+' : '') + brl(d), 'num ' + (l.semEfeito || d == null ? 'suave' : d >= 0 ? 'bom' : 'ruim'));
-      const lucro = l.lucroPorVenda != null ? l.lucroPorVenda : l.lucroAntesDoImposto;
-      const cl = celula(tr, !temLucro ? '' : lucro == null ? 'sem custo' : brl(lucro) + (l.lucroPorVenda == null ? ' *' : ''), 'num ' + (lucro == null ? 'suave' : lucro < 0 ? 'ruim' : 'bom'));
-      cl.hidden = !temLucro;
-      if (lucro != null && lucro < 0) cl.title = 'Prejuízo por venda';
-      const acao = document.createElement('td');
-      if (l.situacao === 'proposta' && !l.semEfeito && eu.plano.aderir && !eu.plano.vencido) {
-        const b = document.createElement('button'); b.className = 'pequeno'; b.textContent = 'Participar';
-        b.onclick = () => abrirSimulacao(l, b);
-        acao.appendChild(b);
-      }
-      tr.appendChild(acao);
-      corpo.appendChild(tr);
-    }
-  }
-
-  // ---------- aderir com simulacao
-  let simulacao = null;
-  function par(dl, rotulo, valor) { const dt = document.createElement('dt'); dt.textContent = rotulo; const dd = document.createElement('dd'); dd.textContent = valor; dl.append(dt, dd); }
-  async function abrirSimulacao(l, botao) {
-    botao.disabled = true;
-    try {
-      simulacao = await api('POST', '/api/promocoes/simular', { itemId: l.itemId, promocaoId: l.promocaoId, tipo: l.tipo });
-    } catch (err) { avisar(err.message); botao.disabled = false; return; }
-    botao.disabled = false;
-    const s = simulacao, c = s.conta || {};
-    $('dlg-sub').textContent = (s.titulo || s.itemId) + ' · ' + (s.promocao.nome || s.promocao.rotulo);
-    const dl = $('dlg-conta'); dl.textContent = '';
-    par(dl, 'Preço hoje', brl(c.precoAntes));
-    par(dl, 'Preço na promoção', brl(s.precoFinal));
-    if (s.mlBanca) par(dl, 'Mercado Livre banca', brl(s.mlBanca));
-    par(dl, 'Você recebe hoje', brl(c.voceRecebeAntes));
-    par(dl, 'Você recebe na promoção', brl(c.voceRecebe));
-    if (c.diferencaPorVenda != null) par(dl, 'Diferença por venda', (c.diferencaPorVenda > 0 ? '+' : '') + brl(c.diferencaPorVenda));
-    if (l.lucroPorVenda != null || l.lucroAntesDoImposto != null) par(dl, 'Lucro por venda', brl(l.lucroPorVenda != null ? l.lucroPorVenda : l.lucroAntesDoImposto));
-    const av = $('dlg-avisos'); av.textContent = '';
-    for (const t of s.avisos || []) { const p = document.createElement('p'); p.className = 'aviso'; p.textContent = t; av.appendChild(p); }
-    $('dlg-erro').textContent = s.escritaHabilitada ? '' : 'Aderir pelo painel está desligado. Ligue no quadro "Aderir pelo painel" mais abaixo.';
-    $('dlg-aderir').hidden = false; $('dlg-aderir').disabled = !s.escritaHabilitada;
-    $('dlg-fechar').textContent = 'Cancelar';
-    $('dialogo').showModal();
-  }
-  $('dlg-fechar').onclick = () => $('dialogo').close();
-  $('dlg-aderir').onclick = async () => {
-    $('dlg-aderir').disabled = true;
-    try {
-      const r = await api('POST', '/api/promocoes/aderir', { token: simulacao.token, confirmacao: 'ADERIR' });
-      $('dlg-aderir').hidden = true; $('dlg-fechar').textContent = 'Fechar';
-      if (r.ok) { $('dlg-erro').textContent = ''; const p = document.createElement('p'); p.className = 'bom'; p.textContent = 'Pronto: o Mercado Livre aceitou a adesão.'; $('dlg-avisos').textContent = ''; $('dlg-avisos').appendChild(p); }
-      else $('dlg-erro').textContent = 'O Mercado Livre recusou: ' + (r.mensagem || 'sem motivo informado');
-    } catch (err) { $('dlg-erro').textContent = err.message; $('dlg-aderir').hidden = true; $('dlg-fechar').textContent = 'Fechar'; }
-    await carregarPromocoes(); await carregarAdesoes();
-  };
-
-  async function carregarAdesoes() {
-    const p = eu.plano;
-    $('cartao-adesao').hidden = !p.aderir || !eu.conexoesMl.length;
-    if ($('cartao-adesao').hidden) return;
-    const ligado = eu.conta.adesaoHabilitada;
-    $('adesao-texto').textContent = ligado
-      ? 'Ligado. O botão "Participar" de cada proposta simula e, com a sua confirmação, adere no Mercado Livre.'
-      : 'Desligado. Ligado, você adere às promoções daqui, um anúncio por vez, sempre vendo a simulação antes.';
-    $('adesao-botao').textContent = ligado ? 'Desligar' : 'Ligar aderir pelo painel';
-    let h; try { h = await api('GET', '/api/promocoes/adesoes'); } catch { return; }
-    $('adesao-historico').hidden = !h.itens.length;
-    const corpo = $('adesoes'); corpo.textContent = '';
-    for (const a of h.itens) {
-      const tr = document.createElement('tr');
-      celula(tr, new Date(a.quando).toLocaleString('pt-BR'));
-      celula(tr, (a.titulo || a.itemId));
-      celula(tr, a.nome || a.tipo);
-      celula(tr, brl(a.precoFinal), 'num');
-      celula(tr, a.status === 'sucesso' ? 'Aceita' : 'Recusada: ' + (a.erro || ''), a.status === 'sucesso' ? 'bom' : 'ruim');
-      corpo.appendChild(tr);
-    }
-  }
-  $('adesao-botao').onclick = async () => {
-    const ligar = !eu.conta.adesaoHabilitada;
-    if (ligar && !confirm('Aderir a uma promoção muda o preço do seu anúncio no Mercado Livre. Você sempre verá a simulação antes de confirmar. Ligar?')) return;
-    try { await api('POST', '/api/conta/adesao', { habilitar: ligar, aceito: ligar }); } catch (err) { avisar(err.message); }
-    await carregar();
-  };
-
-  // ---------- custos
-  async function carregarCustos() {
-    $('cartao-custos').hidden = !eu.plano.lucro || eu.plano.vencido || !eu.conexoesMl.length;
-    if ($('cartao-custos').hidden) return;
-    let c; try { c = await api('GET', '/api/custos'); } catch { return; }
-    $('imposto').value = c.impostoPct == null ? '' : String(c.impostoPct).replace('.', ',');
-    const corpo = $('custos'); corpo.textContent = '';
-    for (const a of c.itens) {
-      const tr = document.createElement('tr');
-      const td = celula(tr, a.titulo || a.itemId); td.appendChild(document.createElement('br'));
-      const id = document.createElement('span'); id.className = 'suave'; id.textContent = a.itemId; td.appendChild(id);
-      celula(tr, brl(a.precoAtual), 'num');
-      const tdi = document.createElement('td'); tdi.className = 'num';
-      const inp = document.createElement('input'); inp.inputMode = 'decimal'; inp.dataset.item = a.itemId; inp.dataset.antes = a.custo == null ? '' : a.custo.toFixed(2).replace('.', ',');
-      inp.value = inp.dataset.antes; inp.setAttribute('aria-label', 'Custo de ' + (a.titulo || a.itemId));
-      tdi.appendChild(inp); tr.appendChild(tdi); corpo.appendChild(tr);
-    }
-  }
-  async function gravarCustos(itens) {
-    if (!itens.length) { $('custos-msg').textContent = 'Nada para gravar.'; return; }
-    try {
-      const r = await api('PUT', '/api/custos', { itens });
-      $('custos-msg').textContent = r.gravados + ' gravado(s)' + (r.apagados ? ', ' + r.apagados + ' apagado(s)' : '') + (r.recusados.length ? '. Não entendi: ' + r.recusados.join(', ') : '.');
-    } catch (err) { $('custos-msg').textContent = err.message; }
-    await carregarCustos(); await carregarPromocoes();
-  }
-  $('salvar-custos').onclick = () => gravarCustos([...document.querySelectorAll('#custos input')].filter((i) => i.value.trim() !== i.dataset.antes).map((i) => ({ itemId: i.dataset.item, custo: i.value.trim() || null })));
-  $('salvar-colar').onclick = () => gravarCustos($('colar').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const p = l.split(/[;\t]/); return { itemId: (p[0] || '').trim(), custo: (p[1] || '').trim() }; }));
-  $('salvar-imposto').onclick = async () => {
-    try { await api('PUT', '/api/conta/imposto', { impostoPct: $('imposto').value.trim() || null }); } catch (err) { avisar(err.message); }
-    await carregar();
-  };
-
-  function desenharEmail() {
-    $('cartao-email').hidden = !eu.conexoesMl.length;
-    const ligado = eu.conta.emailDiario;
-    $('email-texto').textContent = ligado
-      ? 'Ligado. Toda manhã você recebe em ' + eu.usuario.email + ' as propostas novas que valem a pena, os prazos acabando e as promoções suas que terminam. Em dia sem novidade, não chega nada.'
-      : 'Desligado. Ligado, você recebe toda manhã as propostas novas que valem a pena e os prazos acabando.';
-    $('email-botao').textContent = ligado ? 'Desligar' : 'Ligar e-mail diário';
-    $('email-teste').hidden = !eu.emailConfigurado;
-  }
-  $('email-botao').onclick = async () => {
-    try { await api('POST', '/api/conta/email-diario', { ligar: !eu.conta.emailDiario }); } catch (err) { avisar(err.message); }
-    await carregar();
-  };
-  $('email-teste').onclick = async () => {
-    $('email-msg').textContent = 'Enviando…';
-    try { const r = await api('POST', '/api/email-diario/enviar-teste'); $('email-msg').textContent = r.enviado ? 'Enviado para ' + eu.usuario.email + '.' : r.motivo; }
-    catch (err) { $('email-msg').textContent = err.message; }
-  };
-
-  function desenharPlano() {
-    const p = eu.plano;
-    $('plano-nome').textContent = p.nome;
-    $('plano-situacao').textContent = p.vencido ? 'assinatura vencida' : p.diasRestantes != null ? 'vale por mais ' + p.diasRestantes + ' dia(s)' : '';
-    $('plano-situacao').className = p.vencido ? 'ruim' : 'suave';
-    $('plano-detalhe').textContent = p.vencido
-      ? 'Você continua vendo o que já foi lido, mas as promoções não são mais atualizadas. Renove para voltar a atualizar e aderir.'
-      : 'Até ' + eu.conta.limiteAnuncios.toLocaleString('pt-BR') + ' anúncios. ' + (p.aderir ? 'Inclui aderir pelo painel e lucro por venda.' : 'Aderir pelo painel e lucro por venda fazem parte do plano Profissional.');
-  }
-
-  async function carregarPromocoes() {
-    clearTimeout(relogio);
-    if (!eu || !eu.conexoesMl.length) { dados = null; desenhar(); return; }
-    try { dados = await api('GET', '/api/promocoes'); } catch (err) { if (err.status === 401) return carregar(); avisar(err.message); return; }
-    const v = dados.varredura;
-    const rodando = v && v.status === 'rodando';
-    $('varrer').disabled = rodando || eu.conexoesMl[0].status !== 'ativa' || eu.plano.vencido;
-    $('ml-varredura').textContent = !v ? 'Ainda não houve leitura.'
-      : rodando ? 'Lendo os seus anúncios no Mercado Livre… (pode levar alguns minutos)'
-      : v.status === 'erro' ? 'A última leitura falhou: ' + (v.erro || 'erro')
-      : 'Última leitura: ' + new Date(v.terminadaEm).toLocaleString('pt-BR');
-    desenhar();
-    if (rodando) relogio = setTimeout(carregarPromocoes, 4000);
-  }
-
-  async function carregar() {
-    try { eu = await api('GET', '/api/eu'); } catch { eu = null; mostrar('entrar'); return; }
-    mostrar('painel');
-    const c = eu.conexoesMl[0];
-    $('ml-sem').hidden = !!c; $('ml-com').hidden = !c;
-    if (c) {
-      $('ml-apelido').textContent = c.apelido || 'Conta ' + c.mlUserId;
-      $('ml-status').textContent = c.status === 'ativa' ? 'conectada' : 'desconectada';
-      $('reconectar').hidden = c.status === 'ativa';
-      if (c.status !== 'ativa') avisar('O Mercado Livre deixou de aceitar o acesso desta conta. Clique em "Conectar de novo".');
-    }
-    if (!eu.mlAppConfigurado) avisar('O aplicativo do Mercado Livre ainda não foi configurado neste servidor.');
-    desenharPlano();
-    desenharEmail();
-    await carregarPromocoes();
-    await carregarAdesoes();
-    await carregarCustos();
-  }
-
-  const q = new URLSearchParams(location.search);
-  if (q.get('ml') === 'recusado') avisar('A autorização no Mercado Livre foi cancelada.');
-  if (q.has('ml') || q.has('entrar')) history.replaceState(null, '', '/');
-  ajustarModo();
-  carregar();
+  document.getElementById('ano').textContent = new Date().getFullYear();
+  const topo = document.getElementById('topo');
+  const rolar = () => topo.classList.toggle('rolou', window.scrollY > 8);
+  window.addEventListener('scroll', rolar, { passive: true }); rolar();
+  const itens = document.querySelectorAll('.surge');
+  if (!('IntersectionObserver' in window)) { itens.forEach((e) => e.classList.add('visivel')); return; }
+  const obs = new IntersectionObserver((entradas) => {
+    for (const e of entradas) if (e.isIntersecting) { e.target.classList.add('visivel'); obs.unobserve(e.target); }
+  }, { rootMargin: '0px 0px -8% 0px' });
+  itens.forEach((e) => obs.observe(e));
 })();
 </script>
 </body>

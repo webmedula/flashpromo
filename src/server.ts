@@ -51,7 +51,7 @@ const conexaoParaPainel = (c: ConexaoMl) => ({
 });
 
 const html = (titulo: string, texto: string) =>
-  `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body style="font-family:system-ui;max-width:520px;margin:80px auto;padding:0 20px"><h1 style="font-size:20px">${titulo}</h1><p>${texto}</p><p><a href="/">Voltar ao painel</a></p>`;
+  `<!doctype html><meta charset="utf-8"><title>${titulo}</title><body style="font-family:system-ui;max-width:520px;margin:80px auto;padding:0 20px"><h1 style="font-size:20px">${titulo}</h1><p>${texto}</p><p><a href="/painel">Voltar ao painel</a></p>`;
 
 const escapar = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -118,6 +118,12 @@ export function buildServer(ctx: Contexto): FastifyInstance {
     if (!todas.length) throw new ErroDeUso(409, 'Conecte a sua conta do Mercado Livre para ver as promocoes.');
     return todas[0];
   }
+
+  // Raiz = pagina de venda (public/index.html). O painel (login, cadastro e app) fica em /painel.
+  app.get('/painel', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-cache, no-store, must-revalidate');
+    return reply.sendFile('painel.html');
+  });
 
   app.get('/health', async () => {
     let banco = true;
@@ -193,7 +199,7 @@ export function buildServer(ctx: Contexto): FastifyInstance {
 
   app.get('/oauth/ml/login', async (req, reply) => {
     const sessao = await lerSessao(ctx, cookieDaRequisicao(req));
-    if (!sessao) return reply.redirect('/?entrar=1');
+    if (!sessao) return reply.redirect('/painel?entrar=1');
     try {
       return reply.redirect(await iniciarConexao(ctx, sessao));
     } catch (err: any) {
@@ -204,13 +210,13 @@ export function buildServer(ctx: Contexto): FastifyInstance {
   app.get('/oauth/ml/callback', async (req, reply) => {
     const { code, state, error } = req.query as { code?: string; state?: string; error?: string };
     const sessao = await lerSessao(ctx, cookieDaRequisicao(req));
-    if (!sessao) return reply.redirect('/?entrar=1');
-    if (error) return reply.redirect('/?ml=recusado');
+    if (!sessao) return reply.redirect('/painel?entrar=1');
+    if (error) return reply.redirect('/painel?ml=recusado');
     try {
       const conexao = await concluirConexao(ctx, sessao, { code, state });
       // Primeira varredura ja em segundo plano: o painel acompanha pelo andamento.
       varrer(ctx, sessao.conta.id, conexao.id).catch((err) => logger.warn('[VARREDURA] Falha na primeira varredura:', err?.message || err));
-      return reply.redirect('/?ml=conectado');
+      return reply.redirect('/painel?ml=conectado');
     } catch (err: any) {
       if (!(err instanceof ErroDeUso)) logger.error('[ML OAUTH] Falha no callback:', err?.message || err);
       return reply

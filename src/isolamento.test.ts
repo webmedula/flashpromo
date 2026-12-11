@@ -51,7 +51,7 @@ async function conectarMl(cookie: string, mlUserId: string): Promise<string> {
   const state = await estadoDoOauth(cookie);
   const res = await app.inject({ method: 'GET', url: `/oauth/ml/callback?code=CODE-${mlUserId}&state=${state}`, headers: { cookie } });
   expect(res.statusCode).toBe(302);
-  expect(res.headers.location).toBe('/?ml=conectado');
+  expect(res.headers.location).toBe('/painel?ml=conectado');
   const eu = (await app.inject({ method: 'GET', url: '/api/eu', headers: { cookie } })).json();
   const conexao = eu.conexoesMl.find((c: any) => c.mlUserId === mlUserId);
   await varrer(amb.ctx, eu.conta.id, conexao.id); // a mesma que o callback disparou em segundo plano
@@ -136,7 +136,7 @@ describe('isolamento entre clientes', () => {
     expect((await amb.ctx.db.query('SELECT count(*)::int AS n FROM conexoes_ml')).rows[0].n).toBe(0);
     // sem estar logado, o callback so manda para a tela de entrar
     const semLogin = await app.inject({ method: 'GET', url: `/oauth/ml/callback?code=CODE-111&state=x` });
-    expect(semLogin.headers.location).toBe('/?entrar=1');
+    expect(semLogin.headers.location).toBe('/painel?entrar=1');
   });
 
   it('o plano de 1 conta do ML recusa a segunda; reconectar a mesma e permitido', async () => {
@@ -270,7 +270,7 @@ describe('cadastro, login e sessao', () => {
       expect((await app.inject({ method, url })).statusCode, `${method} ${url}`).toBe(401);
       expect((await app.inject({ method, url, headers: { cookie: 'pr_sessao=inventado' } })).statusCode, `${method} ${url}`).toBe(401);
     }
-    expect((await app.inject({ method: 'GET', url: '/oauth/ml/login' })).headers.location).toBe('/?entrar=1');
+    expect((await app.inject({ method: 'GET', url: '/oauth/ml/login' })).headers.location).toBe('/painel?entrar=1');
   });
 
   it('cookie de sessao e HttpOnly e SameSite; login, logout e sessao vencida', async () => {
