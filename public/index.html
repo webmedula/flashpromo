@@ -4,12 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FlashPromo</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#E11D48">
 <style>
   :root { --tinta:#1c2430; --suave:#5d6b7c; --linha:#dfe5ec; --fundo:#f5f7fa; --marca:#2456d6; --bom:#0f7a43; --ruim:#b3261e; }
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--tinta); background:var(--fundo); }
   header { background:#fff; border-bottom:1px solid var(--linha); padding:12px 24px; display:flex; align-items:center; gap:16px; }
   header strong { font-size:17px; }
+  header .marca { display:flex; align-items:center; gap:10px; }
+  header .marca img { width:30px; height:30px; display:block; }
   header .espaco { flex:1; }
   main { max-width:1240px; margin:24px auto; padding:0 20px; }
   .cartao { background:#fff; border:1px solid var(--linha); border-radius:10px; padding:20px; margin-bottom:16px; }
@@ -46,7 +52,7 @@
 </head>
 <body>
 <header>
-  <strong>FlashPromo</strong><span class="suave">promoções do Mercado Livre</span>
+  <span class="marca"><img src="/logo.svg" alt=""><strong>FlashPromo</strong></span><span class="suave">promoções do Mercado Livre</span>
   <span class="espaco"></span>
   <span id="quem" class="suave"></span>
   <button id="sair" class="fraco" hidden>Sair</button>
