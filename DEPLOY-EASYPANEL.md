@@ -1,26 +1,45 @@
 # Subir o FlashPromo no EasyPanel
 
-O FlashPromo roda como dois serviços num projeto **próprio** do EasyPanel: o app (montado a partir
-do `Dockerfile` deste repositório) e um Postgres só dele. Não use o `db` de outro projeto: assim os
-dados dos clientes ficam separados do resto da VPS e o backup é só deles.
+O FlashPromo roda como um serviço **app** dentro do projeto `n8n` do EasyPanel (montado a partir do
+`Dockerfile` deste repositório) e usa o serviço `postgres` que já existe nesse projeto, com **banco e
+usuário próprios**. Ele não enxerga as tabelas do n8n nem dos outros serviços, e eles não enxergam as
+dele.
 
-## 1. Projeto
+## 1. Banco e usuário no Postgres existente
 
-No painel, **Criar Projeto** → nome `flashpromo`.
+No projeto `n8n`, abra o serviço `postgres` → **Console** (ou qualquer cliente SQL conectado como o
+usuário administrador do serviço) e rode `psql -U postgres` (troque pelo usuário administrador, se for
+outro). Depois:
 
-## 2. Postgres
+```sql
+CREATE ROLE flashpromo WITH LOGIN PASSWORD 'TROQUE-POR-UMA-SENHA-FORTE';
+CREATE DATABASE flashpromo OWNER flashpromo;
+REVOKE CONNECT ON DATABASE flashpromo FROM PUBLIC;
+GRANT CONNECT ON DATABASE flashpromo TO flashpromo;
+```
 
-Dentro do projeto: **+ Serviço → Postgres**.
+Com isso o usuário `flashpromo` é dono só do banco `flashpromo` e cria as tabelas sozinho na primeira
+subida. Ele não tem acesso aos bancos dos outros serviços (a não ser que algum deles tenha dado acesso a
+`PUBLIC`; confira com `\l` no psql).
 
-- Nome do serviço: `db`
-- Banco: `flashpromo`, usuário: `flashpromo`, senha: gere uma forte.
-- Depois de criar, copie a **URL de conexão interna** que o painel mostra. Fica parecida com
-  `postgres://flashpromo:SENHA@flashpromo_db:5432/flashpromo`.
-- Em **Backups**, ligue o backup diário para um destino fora da VPS (S3, Backblaze, etc.).
+A URL interna fica assim (no EasyPanel o host é `<projeto>_<serviço>`):
+
+```
+postgres://flashpromo:SENHA@n8n_postgres:5432/flashpromo
+```
+
+## 2. Backup
+
+O banco `flashpromo` guarda os clientes e os tokens do Mercado Livre deles: precisa de backup fora da
+VPS.
+
+- No serviço `postgres` → **Backups**, veja qual banco ele copia. Se o backup cobre só o banco do n8n,
+  crie outro backup para o banco `flashpromo`, com destino fora da VPS (S3, Backblaze, etc.).
+- Teste uma restauração uma vez antes de ter clientes pagando.
 
 ## 3. App
 
-**+ Serviço → App**, nome `app`.
+No projeto `n8n`: **+ Serviço → App**, nome `flashpromo`.
 
 **Fonte**: GitHub → dono `webmedula`, repositório `flashpromo`, branch `main`, caminho `/`.
 **Build**: Dockerfile (o arquivo `Dockerfile` na raiz).
@@ -32,7 +51,7 @@ Dentro do projeto: **+ Serviço → Postgres**.
 NODE_ENV=production
 PORT=3020
 BASE_URL=https://flashpromo.SEU-DOMINIO
-DATABASE_URL=postgres://flashpromo:SENHA@flashpromo_db:5432/flashpromo
+DATABASE_URL=postgres://flashpromo:SENHA@n8n_postgres:5432/flashpromo
 TOKEN_ENC_KEY=
 ML_CLIENT_ID=
 ML_CLIENT_SECRET=
@@ -46,7 +65,7 @@ EMAIL_REMETENTE=FlashPromo <avisos@SEU-DOMINIO>
 EMAIL_DIARIO_HORA=8
 ```
 
-- `DATABASE_URL`: a URL interna copiada no passo 2.
+- `DATABASE_URL`: a URL do passo 1, com a senha que você criou.
 - `TOKEN_ENC_KEY`: gere com `openssl rand -base64 32`. Guarde uma cópia fora da VPS (gerenciador de
   senhas). Se perder, todos os clientes precisam reconectar o Mercado Livre.
 - `ML_CLIENT_ID` / `ML_CLIENT_SECRET`: do aplicativo do FlashPromo no DevCenter do ML (passo 5).
@@ -76,7 +95,7 @@ separado do da MCS:
 
 ## 6. Liberar plano de um cliente (pagamento por Pix)
 
-No serviço `app`, abra o **Console** e rode:
+No serviço `flashpromo`, abra o **Console** e rode:
 
 ```
 node dist/planoCli.js email@cliente.com profissional 30
