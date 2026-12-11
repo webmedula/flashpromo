@@ -7,6 +7,7 @@ import { abrirSessao, apagarConta, autenticar, cadastrar, definirAdesao, ErroDeU
 import { PLANOS } from './planos';
 import { emailDaConta, enviarTeste } from './promocoes/emailDiario';
 import { aderir, historicoDeAdesoes, simularAdesao } from './promocoes/adesao';
+import { gravarRegras, lerRegras, pausar, previa, registrosAuto, TIPOS_PARA_O_PAINEL, usadasHoje } from './promocoes/adesaoAutomatica';
 import { comLucro, gravarCustos, gravarImposto, lerCustos } from './promocoes/custos';
 import { concluirConexao, desconectar, ehUuid, iniciarConexao, lerConexao, listarConexoes, type ConexaoMl } from './ml/conexoes';
 import { ultimaVarredura, ultimoResultado, varrer } from './promocoes/varredura';
@@ -178,6 +179,7 @@ export function buildServer(ctx: Contexto): FastifyInstance {
         precoMensal: sessao.plano.plano.precoMensal,
         aderir: sessao.plano.plano.aderir,
         lucro: sessao.plano.plano.lucro,
+        aderirAutomatico: sessao.plano.plano.aderirAutomatico,
         vencido: sessao.plano.vencido,
         assinaturaAte: sessao.plano.assinaturaAte,
         diasRestantes: sessao.plano.diasRestantes,
@@ -301,6 +303,48 @@ export function buildServer(ctx: Contexto): FastifyInstance {
     const sessao = await exigirSessao(req, reply);
     if (!sessao) return;
     return { adesaoHabilitada: sessao.conta.adesaoHabilitada, itens: await historicoDeAdesoes(ctx.db, sessao.conta.id) };
+  });
+
+  // ---------------------------------------------------------------- adesao automatica (plano Escala)
+
+  /** Regras, o que foi usado do limite hoje e o registro do que o sistema fez sozinho. */
+  app.get('/api/adesao-automatica', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    const regras = await lerRegras(ctx.db, sessao.conta.id);
+    const comCusto = (await ctx.db.query('SELECT count(*)::int AS n FROM custos WHERE conta_id = $1', [sessao.conta.id])).rows[0]?.n ?? 0;
+    return {
+      disponivel: sessao.plano.plano.aderirAutomatico && !sessao.plano.vencido,
+      regras,
+      adesaoHabilitada: sessao.conta.adesaoHabilitada,
+      impostoPct: sessao.conta.impostoPct,
+      comCusto: Number(comCusto),
+      usadasHoje: await usadasHoje(ctx.db, sessao.conta.id, regras.modo, ctx.agora()),
+      tipos: TIPOS_PARA_O_PAINEL,
+      registros: await registrosAuto(ctx.db, sessao.conta.id, { limite: 200 }),
+    };
+  });
+
+  app.put('/api/adesao-automatica', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    return { regras: await gravarRegras(ctx, sessao, (req.body as any) || {}) };
+  });
+
+  /** Pausar tudo: qualquer usuario da conta, a qualquer momento (inclusive com o plano vencido). */
+  app.post('/api/adesao-automatica/pausar', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    await pausar(ctx, sessao);
+    return { regras: await lerRegras(ctx.db, sessao.conta.id) };
+  });
+
+  /** Com estas regras, o que da ultima leitura entraria. Nao chama o ML nem grava nada. */
+  app.post('/api/adesao-automatica/previa', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    exigirRecurso(sessao, 'aderirAutomatico');
+    return previa(ctx, sessao, (req.body as any) || {});
   });
 
   // ---------------------------------------------------------------- custo e lucro

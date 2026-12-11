@@ -13,13 +13,15 @@ export interface Plano {
   aderir: boolean;
   /** custo por anuncio e lucro por venda */
   lucro: boolean;
+  /** entrar sozinho nas promocoes que passam nas regras do vendedor */
+  aderirAutomatico: boolean;
 }
 
 export const PLANOS: Record<string, Plano> = {
-  piloto: { id: 'piloto', nome: 'Piloto', precoMensal: 0, anuncios: 1000, conexoesMl: 1, aderir: true, lucro: true },
-  essencial: { id: 'essencial', nome: 'Essencial', precoMensal: 79, anuncios: 200, conexoesMl: 1, aderir: false, lucro: false },
-  profissional: { id: 'profissional', nome: 'Profissional', precoMensal: 149, anuncios: 1000, conexoesMl: 1, aderir: true, lucro: true },
-  escala: { id: 'escala', nome: 'Escala', precoMensal: 299, anuncios: 5000, conexoesMl: 5, aderir: true, lucro: true },
+  piloto: { id: 'piloto', nome: 'Piloto', precoMensal: 0, anuncios: 1000, conexoesMl: 1, aderir: true, lucro: true, aderirAutomatico: true },
+  essencial: { id: 'essencial', nome: 'Essencial', precoMensal: 79, anuncios: 200, conexoesMl: 1, aderir: false, lucro: false, aderirAutomatico: false },
+  profissional: { id: 'profissional', nome: 'Profissional', precoMensal: 149, anuncios: 1000, conexoesMl: 1, aderir: true, lucro: true, aderirAutomatico: false },
+  escala: { id: 'escala', nome: 'Escala', precoMensal: 299, anuncios: 5000, conexoesMl: 5, aderir: true, lucro: true, aderirAutomatico: true },
 };
 
 export const planoDe = (id: string | null | undefined): Plano => PLANOS[String(id)] ?? PLANOS.essencial;

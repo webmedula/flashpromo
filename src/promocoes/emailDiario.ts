@@ -7,7 +7,8 @@ import { listarConexoes } from '../ml/conexoes';
 import { planoDe } from '../planos';
 import { comLucro, lerCustos } from './custos';
 import type { LinhaPromocao } from './motor';
-import { diaEHoraDeBrasilia, montarEmail, montarResumo, type EmailPronto } from './resumoDiario';
+import { diaEHoraDeBrasilia, montarEmail, montarResumo, type AutoDoDia, type EmailPronto } from './resumoDiario';
+import { registrosAuto } from './adesaoAutomatica';
 import { ultimoResultado } from './varredura';
 
 /** Envio por SMTP. Devolve undefined sem SMTP_URL/EMAIL_REMETENTE: o resto do sistema funciona sem e-mail. */
@@ -30,11 +31,24 @@ export async function emailDaConta(ctx: Contexto, conta: { id: string; nome: str
     itens.push(...u.resultado.itens);
     semPromocao += u.resultado.semPromocao?.length ?? 0;
   }
-  if (!itens.length) return null;
+  const automaticas = planoDe(conta.plano).aderirAutomatico ? await autoDoDia(ctx, conta.id) : undefined;
+  if (!itens.length && !automaticas) return null;
   const comLucroLiberado = planoDe(conta.plano).lucro;
   const linhas = comLucroLiberado ? comLucro(itens, await lerCustos(ctx.db, conta.id), conta.impostoPct) : itens;
-  const resumo = montarResumo({ itens: linhas, semPromocao: Array.from({ length: semPromocao }) as any }, ctx.agora());
+  const resumo = montarResumo({ itens: linhas, semPromocao: Array.from({ length: semPromocao }) as any }, ctx.agora(), { automaticas });
   return montarEmail(resumo, { nomeDoProduto: ctx.config.nomeDoProduto, nomeDaLoja: conta.nome, painelUrl: ctx.config.baseUrl });
+}
+
+/** O que a adesao automatica fez nas ultimas 24h. undefined = nada. */
+async function autoDoDia(ctx: Contexto, contaId: string): Promise<AutoDoDia | undefined> {
+  const regs = await registrosAuto(ctx.db, contaId, { desde: new Date(ctx.agora() - 86400000).toISOString(), resultados: ['aderida', 'simulada', 'recusada'], limite: 500 });
+  if (!regs.length) return undefined;
+  const curto = (r: (typeof regs)[number]) => ({ itemId: r.itemId, titulo: r.titulo, nome: r.nome, precoFinal: r.precoFinal, lucro: r.lucro });
+  return {
+    aderidas: regs.filter((r) => r.resultado === 'aderida').map(curto),
+    simuladas: regs.filter((r) => r.resultado === 'simulada').map(curto),
+    recusadas: regs.filter((r) => r.resultado === 'recusada').length,
+  };
 }
 
 /**

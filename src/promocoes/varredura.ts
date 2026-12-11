@@ -1,6 +1,7 @@
 import type { Contexto } from '../contexto';
 import type { Db } from '../db/db';
 import { logger } from '../logger';
+import { rodarAdesaoAutomatica } from './adesaoAutomatica';
 import { criarMlApi, MlApiError, parsePrecoDeVenda, type MlItemAttributes, type PrecoDeVenda } from '../ml/api';
 import { conexoesAtivasDeTodos, lerConexao, type ConexaoMl } from '../ml/conexoes';
 import {
@@ -147,16 +148,18 @@ export async function lerPromocoesNoMl(ctx: Contexto, conexao: ConexaoMl, opts: 
       vistas[chave] = anteriores[chave] ?? agora;
       const tarifaProposta = await tarifa(item, promo.precoProposto);
       const freteProposto = await freteGratis(item, promo.precoProposto);
-      itens.push(
-        montarLinha(
+      const freteDoMl = freteAtual != null && freteProposto != null;
+      itens.push({
+        ...montarLinha(
           item,
           promo,
           { atual: tarifaAtual, proposta: tarifaProposta },
-          freteAtual != null && freteProposto != null ? { media: null, atual: freteAtual, proposta: freteProposto } : null,
+          freteDoMl ? { media: null, atual: freteAtual, proposta: freteProposto } : null,
           vistas[chave],
           precoAtual,
         ),
-      );
+        freteConhecido: !item.shipping?.free_shipping || freteDoMl,
+      });
     }
   });
 
@@ -216,6 +219,8 @@ async function executar(ctx: Contexto, contaId: string, conexaoId: string): Prom
       [contaId, conexaoId],
     );
     logger.info(`[VARREDURA] conta ${contaId}: ${resultado.anunciosAnalisados} anuncio(s), ${resultado.itens.filter((i) => i.situacao === 'proposta').length} proposta(s) abertas.`);
+    // Leitura nova: a adesao automatica (se a conta ligou) olha as propostas agora. Falha dela nao derruba a varredura.
+    await rodarAdesaoAutomatica(ctx, contaId, conexaoId).catch((err) => logger.warn(`[AUTO] conta ${contaId}: falhou: ${err?.message || err}`));
   } catch (err: any) {
     await ctx.db
       .query("UPDATE varreduras SET status = 'erro', terminada_em = $1, erro = $2 WHERE conta_id = $3 AND id = $4", [
