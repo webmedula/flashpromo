@@ -83,6 +83,10 @@ docker compose -f docker-compose.prod.yml exec app node dist/planoCli.js cliente
 
 ## Deploy (servidor próprio, separado da MCS)
 
+**EasyPanel** (a VPS escolhida): siga o [DEPLOY-EASYPANEL.md](DEPLOY-EASYPANEL.md).
+
+Outro servidor com Docker:
+
 1. No repositório próprio, o `.github/workflows/build.yml` testa e publica a imagem em `ghcr.io/<dono>/<repo>` a cada push na `main`.
 2. No servidor: copie `docker-compose.prod.yml` e um `.env` (com `BASE_URL`, `TOKEN_ENC_KEY`, `POSTGRES_PASSWORD`, `ML_CLIENT_ID`, `ML_CLIENT_SECRET`, `ML_REDIRECT_URI`) e rode `docker compose -f docker-compose.prod.yml up -d`.
 3. Um proxy com HTTPS na frente, apontando para `127.0.0.1:3020`.
