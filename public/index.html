@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Promo Radar</title>
+<style>
+  :root { --tinta:#1c2430; --suave:#5d6b7c; --linha:#dfe5ec; --fundo:#f5f7fa; --marca:#2456d6; --bom:#0f7a43; --ruim:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--tinta); background:var(--fundo); }
+  header { background:#fff; border-bottom:1px solid var(--linha); padding:12px 24px; display:flex; align-items:center; gap:16px; }
+  header strong { font-size:17px; }
+  header .espaco { flex:1; }
+  main { max-width:1100px; margin:24px auto; padding:0 20px; }
+  .cartao { background:#fff; border:1px solid var(--linha); border-radius:10px; padding:20px; margin-bottom:16px; }
+  .estreito { max-width:420px; margin:60px auto; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:16px; margin:0 0 12px; }
+  p { margin:6px 0; } .suave { color:var(--suave); }
+  label { display:block; font-size:13px; color:var(--suave); margin:12px 0 4px; }
+  input { width:100%; padding:9px 10px; border:1px solid var(--linha); border-radius:7px; font:inherit; }
+  button, .botao { display:inline-block; background:var(--marca); color:#fff; border:0; border-radius:7px; padding:9px 16px; font:inherit; font-weight:600; cursor:pointer; text-decoration:none; }
+  button.fraco { background:#fff; color:var(--tinta); border:1px solid var(--linha); font-weight:500; }
+  button:disabled { opacity:.55; cursor:default; }
+  .erro { color:var(--ruim); margin-top:10px; min-height:1.4em; }
+  .aviso { background:#fff8e1; border:1px solid #f0dca0; border-radius:8px; padding:10px 14px; margin-bottom:16px; }
+  .filtros { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .filtros button { background:#fff; color:var(--tinta); border:1px solid var(--linha); font-weight:500; padding:6px 12px; }
+  .filtros button.ativo { background:var(--tinta); color:#fff; border-color:var(--tinta); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--linha); vertical-align:top; }
+  th { font-size:12px; color:var(--suave); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  td.num, th.num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .bom { color:var(--bom); font-weight:600; } .ruim { color:var(--ruim); font-weight:600; }
+  .etiqueta { display:inline-block; white-space:nowrap; font-size:12px; padding:1px 8px; border-radius:20px; background:#eef2f7; color:var(--suave); }
+  .rolagem { overflow-x:auto; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Promo Radar</strong><span class="suave">promoções do Mercado Livre</span>
+  <span class="espaco"></span>
+  <span id="quem" class="suave"></span>
+  <button id="sair" class="fraco" hidden>Sair</button>
+</header>
+
+<main>
+  <!-- entrar / cadastrar -->
+  <section id="tela-entrar" class="cartao estreito" hidden>
+    <h1 id="titulo-entrar">Entrar</h1>
+    <p class="suave" id="sub-entrar">Veja quais promoções do Mercado Livre valem a pena.</p>
+    <form id="form-entrar">
+      <div id="campos-cadastro" hidden>
+        <label for="nome">Seu nome</label><input id="nome" autocomplete="name">
+        <label for="loja">Nome da loja</label><input id="loja" autocomplete="organization">
+      </div>
+      <label for="email">E-mail</label><input id="email" type="email" autocomplete="email" required>
+      <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required minlength="8">
+      <p class="erro" id="erro-entrar" role="alert"></p>
+      <button id="botao-entrar">Entrar</button>
+      <button type="button" class="fraco" id="trocar-modo">Criar conta</button>
+    </form>
+  </section>
+
+  <!-- painel -->
+  <section id="tela-painel" hidden>
+    <div id="aviso" class="aviso" hidden></div>
+
+    <div class="cartao" id="cartao-ml">
+      <h2>Conta do Mercado Livre</h2>
+      <div id="ml-sem" hidden>
+        <p>Ligue a sua conta do Mercado Livre para o sistema ler as promoções dos seus anúncios. Você autoriza na tela do próprio Mercado Livre e pode desligar quando quiser.</p>
+        <p><a class="botao" href="/oauth/ml/login">Conectar Mercado Livre</a></p>
+      </div>
+      <div id="ml-com" hidden>
+        <p><strong id="ml-apelido"></strong> <span class="etiqueta" id="ml-status"></span></p>
+        <p class="suave" id="ml-varredura"></p>
+        <p>
+          <button id="varrer">Atualizar agora</button>
+          <a class="botao" id="reconectar" href="/oauth/ml/login" hidden>Conectar de novo</a>
+          <button id="desconectar" class="fraco">Desconectar</button>
+        </p>
+      </div>
+    </div>
+
+    <div class="cartao" id="cartao-promos" hidden>
+      <h2>Promoções dos seus anúncios</h2>
+      <div class="filtros" id="filtros"></div>
+      <p class="suave" id="resumo"></p>
+      <div class="rolagem">
+        <table>
+          <thead><tr><th>Anúncio</th><th>Promoção</th><th class="num">Preço hoje</th><th class="num">Preço na promoção</th><th class="num">Você recebe hoje</th><th class="num">Você recebe na promoção</th><th class="num">Diferença por venda</th></tr></thead>
+          <tbody id="linhas"></tbody>
+        </table>
+      </div>
+      <p class="suave">"Você recebe" é uma estimativa: preço + parte bancada pelo Mercado Livre − tarifa − frete grátis. Pode diferir alguns centavos da tela do Mercado Livre.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const brl = (v) => (v == null ? '—' : (v < 0 ? '−' : '') + 'R$ ' + Math.abs(v).toFixed(2).replace('.', ','));
+  let modoCadastro = false, eu = null, dados = null, filtro = 'vale', relogio = null;
+
+  async function api(metodo, url, corpo) {
+    const res = await fetch(url, { method: metodo, headers: corpo ? { 'Content-Type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined, credentials: 'same-origin' });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(d.mensagem || 'Erro ' + res.status), { status: res.status });
+    return d;
+  }
+
+  function mostrar(tela) {
+    $('tela-entrar').hidden = tela !== 'entrar';
+    $('tela-painel').hidden = tela !== 'painel';
+    $('sair').hidden = tela !== 'painel';
+    $('quem').textContent = tela === 'painel' && eu ? eu.conta.nome + ' · ' + eu.usuario.email : '';
+  }
+
+  function ajustarModo() {
+    $('campos-cadastro').hidden = !modoCadastro;
+    $('titulo-entrar').textContent = modoCadastro ? 'Criar conta' : 'Entrar';
+    $('botao-entrar').textContent = modoCadastro ? 'Criar conta' : 'Entrar';
+    $('trocar-modo').textContent = modoCadastro ? 'Já tenho conta' : 'Criar conta';
+    $('senha').autocomplete = modoCadastro ? 'new-password' : 'current-password';
+    $('erro-entrar').textContent = '';
+  }
+
+  $('trocar-modo').onclick = () => { modoCadastro = !modoCadastro; ajustarModo(); };
+  $('form-entrar').onsubmit = async (ev) => {
+    ev.preventDefault();
+    $('botao-entrar').disabled = true;
+    try {
+      const corpo = { email: $('email').value, senha: $('senha').value };
+      if (modoCadastro) Object.assign(corpo, { nome: $('nome').value, nomeDaLoja: $('loja').value });
+      await api('POST', modoCadastro ? '/api/cadastro' : '/api/login', corpo);
+      $('senha').value = '';
+      await carregar();
+    } catch (err) { $('erro-entrar').textContent = err.message; }
+    $('botao-entrar').disabled = false;
+  };
+  $('sair').onclick = async () => { await api('POST', '/api/logout').catch(() => {}); eu = null; clearTimeout(relogio); mostrar('entrar'); };
+  $('varrer').onclick = async () => {
+    $('varrer').disabled = true;
+    try { await api('POST', '/api/promocoes/varrer'); } catch (err) { avisar(err.message); }
+    await carregarPromocoes();
+  };
+  $('desconectar').onclick = async () => {
+    const c = eu.conexoesMl[0];
+    if (!c || !confirm('Desconectar a conta ' + (c.apelido || c.mlUserId) + '? As promoções lidas dela são apagadas.')) return;
+    try { await api('DELETE', '/api/ml/conexoes/' + c.id); } catch (err) { avisar(err.message); }
+    await carregar();
+  };
+
+  function avisar(texto) { $('aviso').textContent = texto; $('aviso').hidden = !texto; }
+
+  const FILTROS = [
+    ['vale', 'Vale a pena', (l) => l.situacao === 'proposta' && !l.semEfeito && l.diferencaPorVenda != null && l.diferencaPorVenda >= 0],
+    ['propostas', 'Todas as propostas', (l) => l.situacao === 'proposta'],
+    ['participando', 'Já participando', (l) => l.situacao === 'ativa' || l.situacao === 'programada'],
+    ['todas', 'Tudo', () => true],
+  ];
+  const ROTULO_SITUACAO = { proposta: 'Nova proposta', ativa: 'Ativa', programada: 'Programada', outra: 'Outra' };
+
+  function celula(tr, texto, classe) { const td = document.createElement('td'); td.textContent = texto; if (classe) td.className = classe; tr.appendChild(td); return td; }
+
+  function desenhar() {
+    const r = dados && dados.resultado;
+    $('cartao-promos').hidden = !r;
+    if (!r) return;
+    const itens = r.itens || [];
+    const barra = $('filtros'); barra.textContent = '';
+    for (const [id, nome, fn] of FILTROS) {
+      const b = document.createElement('button');
+      b.textContent = nome + ' (' + itens.filter(fn).length + ')';
+      if (id === filtro) b.className = 'ativo';
+      b.onclick = () => { filtro = id; desenhar(); };
+      barra.appendChild(b);
+    }
+    const fn = FILTROS.find((f) => f[0] === filtro)[2];
+    const visiveis = itens.filter(fn);
+    const sem = (r.semPromocao || []).length;
+    $('resumo').textContent = r.anunciosAnalisados + ' anúncio(s) lidos' + (sem ? ', ' + sem + ' sem promoção nenhuma' : '') + (r.truncado ? ' (limite do plano atingido)' : '') + (r.avisoDaApi ? '. ' + r.avisoDaApi : '.');
+    const corpo = $('linhas'); corpo.textContent = '';
+    if (!visiveis.length) { const tr = document.createElement('tr'); const td = celula(tr, 'Nada neste filtro.', 'suave'); td.colSpan = 7; corpo.appendChild(tr); }
+    for (const l of visiveis) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      const a = document.createElement(l.permalink && /^https:\/\//.test(l.permalink) ? 'a' : 'span');
+      a.textContent = l.titulo || l.itemId; if (a.tagName === 'A') { a.href = l.permalink; a.target = '_blank'; a.rel = 'noopener'; }
+      td.appendChild(a); td.appendChild(document.createElement('br'));
+      const id = document.createElement('span'); id.className = 'suave'; id.textContent = l.itemId; td.appendChild(id);
+      tr.appendChild(td);
+      const promo = document.createElement('td');
+      promo.textContent = (l.nome || l.rotulo) + ' ';
+      const et = document.createElement('span'); et.className = 'etiqueta'; et.textContent = ROTULO_SITUACAO[l.situacao] || l.situacao; promo.appendChild(et);
+      if (l.mlBanca) { promo.appendChild(document.createElement('br')); const m = document.createElement('span'); m.className = 'suave'; m.textContent = 'ML banca ' + brl(l.mlBanca); promo.appendChild(m); }
+      tr.appendChild(promo);
+      celula(tr, brl(l.precoAtual), 'num');
+      celula(tr, brl(l.precoProposto), 'num');
+      celula(tr, brl(l.voceRecebeHoje), 'num');
+      celula(tr, brl(l.voceRecebe), 'num');
+      const d = l.diferencaPorVenda;
+      celula(tr, l.semEfeito ? 'sem efeito' : d == null ? '—' : (d > 0 ? '+' : '') + brl(d), 'num ' + (l.semEfeito || d == null ? 'suave' : d >= 0 ? 'bom' : 'ruim'));
+      corpo.appendChild(tr);
+    }
+  }
+
+  async function carregarPromocoes() {
+    clearTimeout(relogio);
+    if (!eu || !eu.conexoesMl.length) { dados = null; desenhar(); return; }
+    try { dados = await api('GET', '/api/promocoes'); } catch (err) { if (err.status === 401) return carregar(); avisar(err.message); return; }
+    const v = dados.varredura;
+    const rodando = v && v.status === 'rodando';
+    $('varrer').disabled = rodando || eu.conexoesMl[0].status !== 'ativa';
+    $('ml-varredura').textContent = !v ? 'Ainda não houve leitura.'
+      : rodando ? 'Lendo os seus anúncios no Mercado Livre… (pode levar alguns minutos)'
+      : v.status === 'erro' ? 'A última leitura falhou: ' + (v.erro || 'erro')
+      : 'Última leitura: ' + new Date(v.terminadaEm).toLocaleString('pt-BR');
+    desenhar();
+    if (rodando) relogio = setTimeout(carregarPromocoes, 4000);
+  }
+
+  async function carregar() {
+    try { eu = await api('GET', '/api/eu'); } catch { eu = null; mostrar('entrar'); return; }
+    mostrar('painel');
+    const c = eu.conexoesMl[0];
+    $('ml-sem').hidden = !!c; $('ml-com').hidden = !c;
+    if (c) {
+      $('ml-apelido').textContent = c.apelido || 'Conta ' + c.mlUserId;
+      $('ml-status').textContent = c.status === 'ativa' ? 'conectada' : 'desconectada';
+      $('reconectar').hidden = c.status === 'ativa';
+      if (c.status !== 'ativa') avisar('O Mercado Livre deixou de aceitar o acesso desta conta. Clique em "Conectar de novo".');
+    }
+    if (!eu.mlAppConfigurado) avisar('O aplicativo do Mercado Livre ainda não foi configurado neste servidor.');
+    await carregarPromocoes();
+  }
+
+  const q = new URLSearchParams(location.search);
+  if (q.get('ml') === 'recusado') avisar('A autorização no Mercado Livre foi cancelada.');
+  if (q.has('ml') || q.has('entrar')) history.replaceState(null, '', '/');
+  ajustarModo();
+  carregar();
+})();
+</script>
+</body>
+</html>

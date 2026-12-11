@@ -1,0 +1,14 @@
+# Postgres para desenvolvimento local. Em producao o banco e um servico proprio, com backup diario.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: promoradar
+      POSTGRES_PASSWORD: promoradar
+      POSTGRES_DB: promoradar
+    ports:
+      - "5433:5432"
+    volumes:
+      - promoradar-pg:/var/lib/postgresql/data
+volumes:
+  promoradar-pg:
