@@ -208,6 +208,17 @@ describe('planos', () => {
     expect((await pedir(de, 'POST', '/api/promocoes/varrer')).statusCode).toBe(202);
   });
 
+  it('raiz mostra a pagina de venda; login e cadastro ficam em /painel', async () => {
+    const raiz = await app.inject({ method: 'GET', url: '/' });
+    expect(raiz.statusCode).toBe(200);
+    expect(raiz.body).toContain('href="/painel?cadastro=1"');
+    expect(raiz.body).not.toContain('id="form-entrar"');
+    const painel = await app.inject({ method: 'GET', url: '/painel' });
+    expect(painel.statusCode).toBe(200);
+    expect(painel.headers['cache-control']).toContain('no-store');
+    expect(painel.body).toContain('id="form-entrar"');
+  });
+
   it('tabela publica de planos e validacao do comando', async () => {
     const planos = (await app.inject({ method: 'GET', url: '/api/planos' })).json().planos;
     expect(planos.map((p: any) => [p.id, p.precoMensal])).toEqual([['essencial', 79], ['profissional', 149], ['escala', 299]]);
