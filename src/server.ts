@@ -5,6 +5,7 @@ import type { Contexto } from './contexto';
 import { logger } from './logger';
 import { abrirSessao, apagarConta, autenticar, cadastrar, definirAdesao, ErroDeUso, exigirAssinaturaEmDia, exigirRecurso, fecharSessao, lerSessao, registrarAuditoria, type Sessao } from './contas/contas';
 import { PLANOS } from './planos';
+import { emailDaConta, enviarTeste } from './promocoes/emailDiario';
 import { aderir, historicoDeAdesoes, simularAdesao } from './promocoes/adesao';
 import { comLucro, gravarCustos, gravarImposto, lerCustos } from './promocoes/custos';
 import { concluirConexao, desconectar, ehUuid, iniciarConexao, lerConexao, listarConexoes, type ConexaoMl } from './ml/conexoes';
@@ -163,7 +164,8 @@ export function buildServer(ctx: Contexto): FastifyInstance {
     const conexoes = await listarConexoes(ctx.db, sessao.conta.id);
     return {
       usuario: { id: sessao.usuario.id, email: sessao.usuario.email, nome: sessao.usuario.nome, papel: sessao.usuario.papel },
-      conta: { id: sessao.conta.id, nome: sessao.conta.nome, limiteAnuncios: sessao.conta.limiteAnuncios, adesaoHabilitada: sessao.conta.adesaoHabilitada, impostoPct: sessao.conta.impostoPct },
+      conta: { id: sessao.conta.id, nome: sessao.conta.nome, limiteAnuncios: sessao.conta.limiteAnuncios, adesaoHabilitada: sessao.conta.adesaoHabilitada, impostoPct: sessao.conta.impostoPct, emailDiario: sessao.conta.emailDiario },
+      emailConfigurado: !!ctx.enviarEmail,
       plano: {
         id: sessao.plano.plano.id,
         nome: sessao.plano.plano.nome,
@@ -324,6 +326,31 @@ export function buildServer(ctx: Contexto): FastifyInstance {
     if (!sessao) return;
     exigirRecurso(sessao, 'lucro');
     return { impostoPct: await gravarImposto(ctx.db, sessao.conta.id, (req.body as any)?.impostoPct) };
+  });
+
+  // ---------------------------------------------------------------- e-mail diario
+
+  app.post('/api/conta/email-diario', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    const ligar = (req.body as any)?.ligar === true;
+    await ctx.db.query('UPDATE contas SET email_diario = $1 WHERE id = $2', [ligar, sessao.conta.id]);
+    await registrarAuditoria(ctx.db, sessao.conta.id, sessao.usuario.id, ligar ? 'email_diario_ligado' : 'email_diario_desligado');
+    return { emailDiario: ligar };
+  });
+
+  /** Como ficaria o e-mail de hoje desta conta (ou null, se nao ha novidade). */
+  app.get('/api/email-diario/previa', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    return { email: await emailDaConta(ctx, { id: sessao.conta.id, nome: sessao.conta.nome, plano: sessao.plano.plano.id, impostoPct: sessao.conta.impostoPct }) };
+  });
+
+  app.post('/api/email-diario/enviar-teste', async (req, reply) => {
+    const sessao = await exigirSessao(req, reply);
+    if (!sessao) return;
+    if (!podeTentar(`email-teste:${sessao.conta.id}`)) throw new ErroDeUso(429, 'Muitos testes seguidos. Espere alguns minutos.');
+    return enviarTeste(ctx, sessao);
   });
 
   /** Tabela de planos (publica): o painel e a pagina de precos leem daqui. */

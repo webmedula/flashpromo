@@ -27,6 +27,15 @@ export interface Config {
   mlTokenUrl: string;
   mlApiBaseUrl: string;
 
+  /** Nome que aparece no assunto e no corpo dos e-mails. */
+  nomeDoProduto: string;
+  /** Servidor de envio: smtp://usuario:senha@host:587 (ou smtps://...:465). Vazio = e-mail desligado. */
+  smtpUrl: string;
+  /** Remetente dos e-mails, ex.: "FlashPromo <avisos@seudominio.com.br>". */
+  emailRemetente: string;
+  /** Hora (de Brasilia, 0 a 23) a partir da qual o resumo do dia e enviado. */
+  emailDiarioHora: number;
+
   varreduraIntervaloHoras: number;
   /** Quantas chamadas ao ML ao mesmo tempo dentro de uma varredura. */
   varreduraParalelas: number;
@@ -49,6 +58,11 @@ export function lerConfig(env: Record<string, string | undefined> = process.env)
     mlAuthUrl: limpo(env.ML_AUTH_URL) || 'https://auth.mercadolivre.com.br/authorization',
     mlTokenUrl: limpo(env.ML_TOKEN_URL) || 'https://api.mercadolibre.com/oauth/token',
     mlApiBaseUrl: (limpo(env.ML_API_BASE_URL) || 'https://api.mercadolibre.com').replace(/\/+$/, ''),
+
+    nomeDoProduto: limpo(env.NOME_DO_PRODUTO) || 'FlashPromo',
+    smtpUrl: limpo(env.SMTP_URL),
+    emailRemetente: limpo(env.EMAIL_REMETENTE),
+    emailDiarioHora: Math.min(23, inteiroPositivo(env.EMAIL_DIARIO_HORA, 8)),
 
     varreduraIntervaloHoras: inteiroPositivo(env.VARREDURA_INTERVALO_HORAS, 6),
     varreduraParalelas: inteiroPositivo(env.VARREDURA_PARALELAS, 4),

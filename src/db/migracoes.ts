@@ -151,4 +151,13 @@ export const MIGRACOES: Array<{ id: string; sql: string }> = [
       CREATE INDEX adesoes_conta ON adesoes(conta_id, quando DESC);
     `,
   },
+  {
+    id: '003_email_diario',
+    sql: `
+      -- E-mail diario de oportunidades: ligado no cadastro, o dono desliga no painel.
+      ALTER TABLE contas ADD COLUMN email_diario boolean NOT NULL DEFAULT true;
+      -- Dia (de Brasilia, AAAA-MM-DD) do ultimo resumo tratado: garante um e-mail por dia por conta.
+      ALTER TABLE contas ADD COLUMN email_diario_dia text;
+    `,
+  },
 ];

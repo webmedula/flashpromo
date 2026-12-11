@@ -21,6 +21,7 @@ pasta do `ml-analytics`; o histórico dos commits veio junto na mudança.
 | Aderir pelo painel | Simulação obrigatória, token de uso único (30 min), confirmação, um anúncio por clique. Desligado no cadastro; o dono liga aceitando o aviso. Tudo registrado em `adesoes`. |
 | Custo e lucro | Custo por anúncio digitado ou colado da planilha, % de imposto da conta, lucro por venda e aviso de prejuízo. |
 | Planos | Essencial (R$ 79), Profissional (R$ 149), Escala (R$ 299) e Piloto (grátis). O plano libera aderir e lucro e define os limites. Assinatura vencida para de atualizar e de aderir. |
+| E-mail diário | Toda manhã (8h de Brasília): propostas novas que valem a pena, prazos acabando, promoções terminando e as que dariam prejuízo. Não envia em dia sem novidade. Liga/desliga por conta. Precisa de `SMTP_URL` e `EMAIL_REMETENTE`. |
 | Sair do produto | `DELETE /api/conta` apaga tudo do cliente (LGPD). |
 
 ## Arquitetura
@@ -92,7 +93,7 @@ docker compose -f docker-compose.prod.yml exec app node dist/planoCli.js cliente
 - Frete médio das vendas para anúncio sem frete grátis (depende de ler pedidos). Hoje a conta desses
   anúncios sai sem frete.
 - Fila de varredura em processo separado, com limite de chamadas por conta.
-- Acompanhamento (vencendo, ficou sem promoção) e e-mail diário.
+- Aviso de anúncio que ficou sem promoção (precisa do histórico de fotos por dia).
 - Custo vindo do Tiny e do Bling (hoje é digitado ou colado).
 - Recuperar senha por e-mail e confirmar e-mail no cadastro.
 - Cobrança automática (Pix e cartão recorrente) ligada aos planos, e teste grátis de 14 dias.

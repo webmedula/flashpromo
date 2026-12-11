@@ -129,6 +129,8 @@ export async function contextoDeTeste(contas: ContaMlFalsa[] = []) {
   const ml = mlFalso(contas);
   const relogio = { agora: Date.parse('2026-12-10T12:00:00Z') };
   const config = lerConfig({ BASE_URL: 'http://localhost:3020', ML_CLIENT_ID: 'app-teste', ML_CLIENT_SECRET: 'segredo', TOKEN_ENC_KEY: CHAVE_DE_TESTE, DATABASE_URL: 'pglite' });
-  const ctx: Contexto = { config, db, cofre: criarCofre(CHAVE_DE_TESTE), fetch: ml.fetch, agora: () => relogio.agora };
-  return { ctx, ml, relogio };
+  /** e-mails que o sistema mandou */
+  const emails: Array<{ para: string[]; assunto: string; texto: string; html: string }> = [];
+  const ctx: Contexto = { config, db, cofre: criarCofre(CHAVE_DE_TESTE), fetch: ml.fetch, agora: () => relogio.agora, enviarEmail: async (m) => void emails.push(m) };
+  return { ctx, ml, relogio, emails };
 }

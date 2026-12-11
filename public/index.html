@@ -122,6 +122,12 @@
       </div>
     </div>
 
+    <div class="cartao" id="cartao-email" hidden>
+      <h2>E-mail diário</h2>
+      <p id="email-texto"></p>
+      <p class="linha-flex"><button id="email-botao" class="fraco"></button><button id="email-teste" class="fraco">Enviar o de hoje para mim agora</button><span class="suave" id="email-msg"></span></p>
+    </div>
+
     <div class="cartao" id="cartao-custos" hidden>
       <h2>Custo dos produtos e lucro</h2>
       <p class="suave">Informe quanto cada produto custa para você. Com o custo, cada promoção mostra o lucro por venda e avisa quando dá prejuízo.</p>
@@ -373,6 +379,25 @@
     await carregar();
   };
 
+  function desenharEmail() {
+    $('cartao-email').hidden = !eu.conexoesMl.length;
+    const ligado = eu.conta.emailDiario;
+    $('email-texto').textContent = ligado
+      ? 'Ligado. Toda manhã você recebe em ' + eu.usuario.email + ' as propostas novas que valem a pena, os prazos acabando e as promoções suas que terminam. Em dia sem novidade, não chega nada.'
+      : 'Desligado. Ligado, você recebe toda manhã as propostas novas que valem a pena e os prazos acabando.';
+    $('email-botao').textContent = ligado ? 'Desligar' : 'Ligar e-mail diário';
+    $('email-teste').hidden = !eu.emailConfigurado;
+  }
+  $('email-botao').onclick = async () => {
+    try { await api('POST', '/api/conta/email-diario', { ligar: !eu.conta.emailDiario }); } catch (err) { avisar(err.message); }
+    await carregar();
+  };
+  $('email-teste').onclick = async () => {
+    $('email-msg').textContent = 'Enviando…';
+    try { const r = await api('POST', '/api/email-diario/enviar-teste'); $('email-msg').textContent = r.enviado ? 'Enviado para ' + eu.usuario.email + '.' : r.motivo; }
+    catch (err) { $('email-msg').textContent = err.message; }
+  };
+
   function desenharPlano() {
     const p = eu.plano;
     $('plano-nome').textContent = p.nome;
@@ -411,6 +436,7 @@
     }
     if (!eu.mlAppConfigurado) avisar('O aplicativo do Mercado Livre ainda não foi configurado neste servidor.');
     desenharPlano();
+    desenharEmail();
     await carregarPromocoes();
     await carregarAdesoes();
     await carregarCustos();

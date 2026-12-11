@@ -12,5 +12,7 @@ export interface Contexto {
   db: Db;
   cofre: Cofre;
   fetch: typeof fetch;
+  /** Envia um e-mail. Ausente = envio desligado (sem SMTP configurado). */
+  enviarEmail?: (m: { para: string[]; assunto: string; texto: string; html: string }) => Promise<void>;
   agora: () => number;
 }

@@ -4,6 +4,7 @@ import { limparVencidos } from './contas/contas';
 import { abrirPostgres } from './db/db';
 import { migrar } from './db/migrar';
 import { logger } from './logger';
+import { criarEnvioDeEmail, ligarEmailDiario } from './promocoes/emailDiario';
 import { ligarVarreduraPeriodica } from './promocoes/varredura';
 import { criarCofre } from './seguranca/cripto';
 import { buildServer } from './server';
@@ -17,13 +18,14 @@ async function main(): Promise<void> {
   const feitas = await migrar(db);
   if (feitas.length) logger.info(`[BANCO] Migracoes aplicadas: ${feitas.join(', ')}`);
 
-  const ctx: Contexto = { config, db, cofre: criarCofre(config.tokenEncKey), fetch: (...a) => fetch(...a), agora: () => Date.now() };
+  const ctx: Contexto = { config, db, cofre: criarCofre(config.tokenEncKey), fetch: (...a) => fetch(...a), agora: () => Date.now(), enviarEmail: criarEnvioDeEmail(config) };
   const app = buildServer(ctx);
   await app.listen({ port: config.port, host: '0.0.0.0' });
   logger.info(`${config.appVersion} rodando em ${config.baseUrl}`);
   if (!config.mlClientId) logger.warn('[ML] ML_CLIENT_ID vazio: o cadastro funciona, mas ninguem consegue conectar o Mercado Livre.');
 
   ligarVarreduraPeriodica(ctx);
+  ligarEmailDiario(ctx);
   setInterval(() => limparVencidos(ctx).catch(() => {}), 6 * 3600 * 1000).unref();
 
   const encerrar = async () => {

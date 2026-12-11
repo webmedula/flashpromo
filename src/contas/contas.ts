@@ -24,6 +24,7 @@ export interface Conta {
   adesaoHabilitada: boolean;
   /** % de imposto sobre a venda informado pelo cliente; null = nao informado */
   impostoPct: number | null;
+  emailDiario: boolean;
 }
 
 export interface Usuario {
@@ -50,6 +51,7 @@ const contaDaLinha = (r: any): Conta => ({
   limiteAnuncios: Number(r.limite_anuncios),
   adesaoHabilitada: r.adesao_habilitada === true,
   impostoPct: r.imposto_pct == null ? null : Number(r.imposto_pct),
+  emailDiario: r.email_diario !== false,
 });
 
 export function normalizarEmail(v: unknown): string | null {
@@ -123,7 +125,7 @@ export async function lerSessao(ctx: Contexto, token: string | null | undefined)
   const r = (
     await ctx.db.query(
       `SELECT u.id AS usuario_id, u.email, u.nome AS usuario_nome, u.papel,
-              c.id AS conta_id, c.nome AS conta_nome, c.plano, c.limite_conexoes_ml, c.limite_anuncios, c.adesao_habilitada, c.imposto_pct, c.assinatura_ate
+              c.id AS conta_id, c.nome AS conta_nome, c.plano, c.limite_conexoes_ml, c.limite_anuncios, c.adesao_habilitada, c.imposto_pct, c.assinatura_ate, c.email_diario
          FROM sessoes s
          JOIN usuarios u ON u.id = s.usuario_id
          JOIN contas c ON c.id = u.conta_id
