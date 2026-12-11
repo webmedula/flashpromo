@@ -67,6 +67,13 @@ Para conectar uma conta de verdade é preciso criar o **aplicativo do produto** 
 Mercado Livre (separado do app da MCS), com permissão de leitura e de promoções e a redirect URI
 `https://SEU-DOMINIO/oauth/ml/callback`.
 
+## Deploy (servidor próprio, separado da MCS)
+
+1. No repositório próprio, o `.github/workflows/build.yml` testa e publica a imagem em `ghcr.io/<dono>/<repo>` a cada push na `main`.
+2. No servidor: copie `docker-compose.prod.yml` e um `.env` (com `BASE_URL`, `TOKEN_ENC_KEY`, `POSTGRES_PASSWORD`, `ML_CLIENT_ID`, `ML_CLIENT_SECRET`, `ML_REDIRECT_URI`) e rode `docker compose -f docker-compose.prod.yml up -d`.
+3. Um proxy com HTTPS na frente, apontando para `127.0.0.1:3020`.
+4. O banco sobe junto, com backup diário em `./backups`. As migrações rodam sozinhas na subida.
+
 ## O que falta para o MVP
 
 - Frete médio das vendas para anúncio sem frete grátis (depende de ler pedidos). Hoje a conta desses

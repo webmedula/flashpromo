@@ -1,0 +1,60 @@
+# Producao num servidor proprio (sem nada da MCS): o servico + o Postgres dele.
+# Uso: preencha o .env (veja .env.example) e rode
+#   docker compose -f docker-compose.prod.yml up -d
+# Na frente fica um proxy com HTTPS (Caddy, Traefik ou o do painel do servidor) apontando para a porta 3020.
+services:
+  app:
+    image: ${IMAGEM:-ghcr.io/webmedula/promo-radar:latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://promoradar:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/promoradar
+    ports:
+      - "127.0.0.1:3020:3020"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3020/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: promoradar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: promoradar
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U promoradar"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backup diario do banco em ./backups (guarda 14 dias). Copie essa pasta para fora do servidor.
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          pg_dump -h postgres -U promoradar -Fc promoradar > /backups/promoradar-$$(date +%F).dump \
+            && find /backups -name 'promoradar-*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+
+volumes:
+  pgdata:
