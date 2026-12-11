@@ -11,7 +11,8 @@ import { buildServer } from './server';
 
 async function main(): Promise<void> {
   const config = lerConfig();
-  const faltas = faltasDaConfig(config).filter((f) => f === 'DATABASE_URL' || f === 'TOKEN_ENC_KEY' || config.producao);
+  // Sem o app do ML o servico sobe (com aviso abaixo): da para publicar antes de ter ML_CLIENT_ID/SECRET.
+  const faltas = faltasDaConfig(config).filter((f) => f === 'DATABASE_URL' || f === 'TOKEN_ENC_KEY');
   if (faltas.length) throw new Error(`Configuracao incompleta: defina ${faltas.join(', ')} (veja .env.example).`);
 
   const db = abrirPostgres(config.databaseUrl);
