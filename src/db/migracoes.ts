@@ -160,4 +160,50 @@ export const MIGRACOES: Array<{ id: string; sql: string }> = [
       ALTER TABLE contas ADD COLUMN email_diario_dia text;
     `,
   },
+  {
+    id: '004_adesao_automatica',
+    sql: `
+      -- Quem pediu cada adesao: o clique no painel ou a adesao automatica.
+      ALTER TABLE adesoes ADD COLUMN origem text NOT NULL DEFAULT 'painel' CHECK (origem IN ('painel', 'automatica'));
+
+      -- Regras da adesao automatica, uma linha por conta. Nasce desligada (sem linha = desligada).
+      CREATE TABLE regras_adesao_auto (
+        conta_id uuid PRIMARY KEY REFERENCES contas(id) ON DELETE CASCADE,
+        -- desligado: nada acontece; simulacao: so registra o que faria; ligado: adere de verdade
+        modo text NOT NULL DEFAULT 'desligado' CHECK (modo IN ('desligado', 'simulacao', 'ligado')),
+        lucro_minimo numeric(12,2) NOT NULL DEFAULT 0 CHECK (lucro_minimo >= 0),
+        margem_minima numeric(5,2) CHECK (margem_minima >= 0 AND margem_minima < 100),
+        desconto_maximo numeric(5,2) CHECK (desconto_maximo > 0 AND desconto_maximo <= 100),
+        tipos jsonb NOT NULL,
+        anuncios_incluidos jsonb NOT NULL DEFAULT '[]',
+        anuncios_excluidos jsonb NOT NULL DEFAULT '[]',
+        limite_diario integer NOT NULL DEFAULT 10 CHECK (limite_diario BETWEEN 1 AND 200),
+        -- quem ligou o modo "ligado" e quando aceitou o aviso
+        ligada_em timestamptz,
+        ligada_por uuid,
+        atualizado_em timestamptz NOT NULL DEFAULT now()
+      );
+
+      -- O que a adesao automatica fez (ou faria, no modo simulacao) e o que ela pulou, com o motivo.
+      CREATE TABLE adesao_auto_registros (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        conta_id uuid NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
+        conexao_id uuid NOT NULL,
+        quando timestamptz NOT NULL,
+        item_id text NOT NULL,
+        titulo text,
+        tipo text NOT NULL,
+        promocao_id text,
+        nome text,
+        preco_final numeric(12,2),
+        lucro numeric(12,2),
+        margem numeric(7,2),
+        resultado text NOT NULL CHECK (resultado IN ('simulada', 'aderida', 'recusada', 'pulada')),
+        motivo text,
+        adesao_id uuid,
+        FOREIGN KEY (conta_id, conexao_id) REFERENCES conexoes_ml(conta_id, id) ON DELETE CASCADE
+      );
+      CREATE INDEX adesao_auto_registros_conta ON adesao_auto_registros(conta_id, quando DESC);
+    `,
+  },
 ];

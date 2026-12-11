@@ -171,11 +171,15 @@ export function exigirAssinaturaEmDia(sessao: Sessao): void {
   if (sessao.plano.vencido) throw new ErroDeUso(402, 'A sua assinatura venceu. Renove para voltar a atualizar e aderir a promocoes.');
 }
 
-export function exigirRecurso(sessao: Sessao, recurso: 'aderir' | 'lucro'): void {
+const SEM_RECURSO = {
+  aderir: 'Aderir pelo painel faz parte do plano Profissional.',
+  lucro: 'Custo e lucro por venda fazem parte do plano Profissional.',
+  aderirAutomatico: 'Entrar automaticamente nas promocoes faz parte do plano Escala.',
+};
+
+export function exigirRecurso(sessao: Sessao, recurso: 'aderir' | 'lucro' | 'aderirAutomatico'): void {
   exigirAssinaturaEmDia(sessao);
-  if (!sessao.plano.plano[recurso]) {
-    throw new ErroDeUso(402, recurso === 'aderir' ? 'Aderir pelo painel faz parte do plano Profissional.' : 'Custo e lucro por venda fazem parte do plano Profissional.');
-  }
+  if (!sessao.plano.plano[recurso]) throw new ErroDeUso(402, SEM_RECURSO[recurso]);
 }
 
 /**
@@ -214,6 +218,8 @@ export async function definirAdesao(ctx: Contexto, sessao: Sessao, entrada: { ha
     ]);
   } else {
     await ctx.db.query('UPDATE contas SET adesao_habilitada = false WHERE id = $1', [sessao.conta.id]);
+    // Sem permissao de aderir, a adesao automatica de verdade para junto (volta desligada, nao em simulacao).
+    await ctx.db.query("UPDATE regras_adesao_auto SET modo = 'desligado' WHERE conta_id = $1 AND modo = 'ligado'", [sessao.conta.id]);
   }
   await registrarAuditoria(ctx.db, sessao.conta.id, sessao.usuario.id, habilitar ? 'adesao_ligada' : 'adesao_desligada');
   return habilitar;
