@@ -2,9 +2,9 @@ import type { Contexto } from '../contexto';
 import type { Db } from '../db/db';
 import { ErroDeUso, exigirRecurso, registrarAuditoria, type Sessao } from '../contas/contas';
 import { logger } from '../logger';
-import { MlApiError } from '../ml/api';
-import { lerConexao } from '../ml/conexoes';
-import { planoDe, situacaoDoPlano } from '../planos';
+import { criarMlApi, MlApiError } from '../ml/api';
+import { lerConexao, type ConexaoMl } from '../ml/conexoes';
+import { lucroDaVenda, planoDe, situacaoDoPlano } from '../planos';
 import { enviarAdesao, prepararAdesao } from './adesao';
 import { AdesaoBloqueada, contaDoCache, MODO_DO_TIPO } from './adesaoMotor';
 import { comLucro, lerCustos, lerValor, type LucroDaPromocao } from './custos';
@@ -24,10 +24,13 @@ import { ultimoResultado } from './varredura';
  *    o lucro por venda (recebe - custo - imposto) tem de ser >= 0 e >= o lucro minimo da regra;
  * 4. margem minima, desconto maximo, tipos de promocao e lista de anuncios (so estes / nunca estes);
  * 5. limite por dia (dia de Brasilia), contando as tentativas enviadas ao ML;
- * 6. antes de enviar, le tudo de novo no ML (como a simulacao do painel): se o preco mudou desde a
- *    varredura, nao entra (a proxima varredura reavalia);
- * 7. mesma promocao do mesmo anuncio nao e tentada de novo por 7 dias (recusa do ML nao vira martelo);
- * 8. "Pausar tudo" vale na hora: o modo e relido antes de cada envio.
+ * 6. por anuncio, so a MELHOR proposta (mais lucro por venda): o ML aplica o menor preco entre as
+ *    promocoes, entao entrar numa pior no mesmo periodo so baixaria o que o vendedor recebe. Uma pior
+ *    so entra se o periodo dela nao se encontra com o da melhor (ex.: oferta do dia em outra data);
+ * 7. antes de enviar, le tudo de novo no ML (como a simulacao do painel). Se o preco que o ML vai aplicar
+ *    e outro, refaz tarifa, frete e lucro nesse preco e reaplica as regras;
+ * 8. mesma promocao do mesmo anuncio nao e tentada de novo por 7 dias (recusa do ML nao vira martelo);
+ * 9. "Pausar tudo" vale na hora: o modo e relido antes de cada envio.
  * Tudo fica em `adesao_auto_registros` (e cada envio tambem em `adesoes`, com origem "automatica").
  */
 
@@ -222,6 +225,39 @@ export function escolher(linhas: LinhaComLucro[], regras: Parameters<typeof aval
   };
 }
 
+/**
+ * O plano sem tocar no ML (a previa do painel): por anuncio, a melhor proposta entra; as piores que caem
+ * no mesmo periodo de uma melhor (ou do que o anuncio ja tem) ficam de fora com o motivo. Mostra tambem
+ * as propostas de tipos que a regra nao marcou, para o cliente ver o que esta deixando de fora. PURA.
+ */
+export function planejar(linhas: LinhaComLucro[], regras: Parameters<typeof avaliar>[1], impostoPct: number | null): { entram: Avaliacao[]; deFora: Avaliacao[] } {
+  const todas = linhas.map((l) => avaliar(l, regras, impostoPct));
+  const deTipo = todas.filter((a) => a.foraDoAlcance && a.linha.situacao === 'proposta' && !a.linha.semEfeito && /tipo/.test(a.motivo ?? ''));
+  const { entram: candidatas, deFora } = escolher(linhas, regras, impostoPct);
+  const garantidas = new Map<string, Garantida[]>();
+  for (const l of linhas) {
+    if ((l.situacao === 'ativa' || l.situacao === 'programada') && l.lucroPorVenda != null) {
+      garantidas.set(l.itemId, [...(garantidas.get(l.itemId) ?? []), { nome: l.nome || l.rotulo, lucro: l.lucroPorVenda, inicio: l.inicio, fim: l.fim }]);
+    }
+  }
+  const entram: Avaliacao[] = [];
+  const piores: Avaliacao[] = [];
+  for (const a of [...candidatas].sort((x, y) => melhorPrimeiro(x.linha, y.linha))) {
+    const l = a.linha;
+    const melhor = (garantidas.get(l.itemId) ?? []).find((g) => g.lucro >= l.lucroPorVenda! + 0.005 && sobrepoe(g, l));
+    if (melhor) {
+      piores.push({ ...a, entra: false, motivo: `o anúncio já tem uma opção melhor no mesmo período (${melhor.nome}, lucro ${brl(melhor.lucro)})` });
+      continue;
+    }
+    entram.push(a);
+    garantidas.set(l.itemId, [...(garantidas.get(l.itemId) ?? []), { nome: l.nome || l.rotulo, lucro: l.lucroPorVenda!, inicio: l.inicio, fim: l.fim }]);
+  }
+  return { entram, deFora: [...piores, ...deFora, ...deTipo.map((a) => ({
+    ...a,
+    motivo: /sabe/.test(a.motivo ?? '') ? `o sistema ainda não sabe entrar em "${a.linha.rotulo}"` : `tipo "${a.linha.rotulo}" não está marcado nas regras`,
+  }))] };
+}
+
 // ---------------------------------------------------------------- execucao
 
 export interface RegistroAuto {
@@ -242,6 +278,61 @@ export interface RegistroAuto {
 /** Meia-noite de Brasilia do dia de `ms` (Brasilia nao tem horario de verao desde 2019: UTC-3). */
 export function inicioDoDiaEmBrasilia(ms: number): number {
   return Date.parse(`${diaEHoraDeBrasilia(ms).dia}T00:00:00-03:00`);
+}
+
+/** Uma promocao que o anuncio ja tem (ou acabou de ganhar nesta rodada). */
+interface Garantida {
+  nome: string;
+  lucro: number;
+  inicio: string | null;
+  fim: string | null;
+}
+
+/** Os periodos se encontram? Sem data, conta como se encontrassem (o lado seguro). PURA. */
+export function sobrepoe(a: { inicio: string | null; fim: string | null }, b: { inicio: string | null; fim: string | null }): boolean {
+  const t = (v: string | null, padrao: number) => (v && Number.isFinite(Date.parse(v)) ? Date.parse(v) : padrao);
+  return t(a.inicio, -Infinity) < t(b.fim, Infinity) && t(b.inicio, -Infinity) < t(a.fim, Infinity);
+}
+
+/** Mais lucro por venda primeiro; empate: a que recebe mais, depois a que dura mais. PURA. */
+export function melhorPrimeiro(a: LinhaComLucro, b: LinhaComLucro): number {
+  const fim = (l: LinhaComLucro) => (l.fim && Number.isFinite(Date.parse(l.fim)) ? Date.parse(l.fim) : 0);
+  return (b.lucroPorVenda ?? -Infinity) - (a.lucroPorVenda ?? -Infinity) || (b.voceRecebe ?? -Infinity) - (a.voceRecebe ?? -Infinity) || fim(b) - fim(a);
+}
+
+/**
+ * O ML vai aplicar um preco diferente do que a leitura usou (ex.: oferta pronta cujo preco final nao e o
+ * teto da faixa): refaz o "voce recebe" e o lucro nesse preco, com a tarifa e o frete do ML nele.
+ * null quando nao da para refazer com certeza (tarifa ou frete sem resposta).
+ */
+async function refazerConta(ctx: Contexto, conexao: ConexaoMl, l: LinhaComLucro, preco: number | null, impostoPct: number | null): Promise<LinhaComLucro | null> {
+  if (preco == null || preco <= 0 || l.custoUnitario == null) return null;
+  const ml = criarMlApi(ctx, conexao);
+  const [item] = await ml.anuncios([l.itemId]).catch(() => []);
+  if (!item?.listing_type_id) return null;
+  const tarifa = await ml.tarifa(l.itemId.slice(0, 3), preco, item.listing_type_id, item.category_id).catch(() => null);
+  if (tarifa == null) return null;
+  let frete = 0;
+  if (item.shipping?.free_shipping) {
+    const f = await ml.freteGratis(item, preco).catch(() => null);
+    if (f == null) return null;
+    frete = f;
+  }
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const voceRecebe = r2(preco + (l.mlBanca ?? 0) - tarifa - frete);
+  const conta = lucroDaVenda(voceRecebe, preco, l.custoUnitario, impostoPct);
+  const base = l.precoOriginal ?? l.precoAtual;
+  return {
+    ...l,
+    precoProposto: preco,
+    voceRecebe,
+    diferencaPorVenda: l.voceRecebeHoje != null ? r2(voceRecebe - l.voceRecebeHoje) : null,
+    descontoPercentual: base ? r2((1 - preco / base) * 100) : null,
+    lucroPorVenda: conta.lucro,
+    lucroAntesDoImposto: conta.lucroAntesDoImposto,
+    margemPct: conta.margemPct,
+    daPrejuizo: conta.lucro == null ? null : conta.lucro < 0,
+  };
 }
 
 /** Uma rodada por conta de cada vez neste processo (duas conexoes da mesma conta nao estouram o limite do dia). */
@@ -331,50 +422,95 @@ async function rodada(ctx: Contexto, contaId: string, conexaoId: string): Promis
     if (await registrar(a.linha, 'pulada', a.motivo)) registradasDeFora++;
   }
 
-  for (const a of entram) {
-    const l = a.linha;
-    if (usadas >= regras.limiteDiario) break;
-    if (tentadas.has(chave(l))) continue;
-    if (regras.modo === 'simulacao' && jaRegistradaHoje.has(`${chave(l)}|simulada|`)) continue;
-    // "Pausar tudo" vale na hora: rele o modo antes de cada uma.
-    const modoAgora = (await lerRegras(ctx.db, contaId)).modo;
-    if (modoAgora !== regras.modo) break;
+  // O que o anuncio ja tem (ativa/programada, e no modo simulacao o que foi simulado hoje): nao entra numa
+  // proposta pior que se sobreponha a uma dessas, porque o ML aplica o menor preco e o vendedor receberia menos.
+  const garantidas = new Map<string, Garantida[]>();
+  const garantir = (g: Garantida & { itemId: string }) => garantidas.set(g.itemId, [...(garantidas.get(g.itemId) ?? []), g]);
+  for (const l of linhas) {
+    if ((l.situacao === 'ativa' || l.situacao === 'programada') && l.lucroPorVenda != null) garantir({ itemId: l.itemId, nome: l.nome || l.rotulo, lucro: l.lucroPorVenda, inicio: l.inicio, fim: l.fim });
+  }
+  if (regras.modo === 'simulacao') {
+    const porChave = new Map(linhas.map((l) => [chave(l), l]));
+    for (const r of deHoje.filter((x) => x.resultado === 'simulada')) {
+      const l = porChave.get(chave({ itemId: r.item_id, tipo: r.tipo, promocaoId: r.promocao_id }));
+      if (l?.lucroPorVenda != null) garantir({ itemId: l.itemId, nome: l.nome || l.rotulo, lucro: l.lucroPorVenda, inicio: l.inicio, fim: l.fim });
+    }
+  }
 
-    // Le de novo no ML: a promocao ainda esta aberta e o preco e o mesmo que deu o lucro?
-    let prep;
-    try {
-      prep = await prepararAdesao(ctx, conexao, { itemId: l.itemId, promocaoId: l.promocaoId, tipo: l.tipo });
-    } catch (err: any) {
-      const motivo = err instanceof AdesaoBloqueada || err instanceof ErroDeUso ? err.message : err instanceof MlApiError ? `o ML respondeu ${err.status} na leitura` : 'falha ao ler o ML';
-      if (await registrar(l, 'pulada', motivo)) saida.puladas++;
-      continue;
-    }
-    if (prep.statusAnuncio !== 'active') {
-      if (await registrar(l, 'pulada', `anúncio ${prep.statusAnuncio}, não está ativo`)) saida.puladas++;
-      continue;
-    }
-    if (prep.precoFinal == null || Math.abs(prep.precoFinal - l.precoProposto!) >= 0.015) {
-      if (await registrar(l, 'pulada', `o preço mudou no ML desde a leitura (agora ${prep.precoFinal == null ? '?' : brl(prep.precoFinal)}); será reavaliada na próxima`)) saida.puladas++;
-      continue;
-    }
+  // Por anuncio, da melhor proposta para a pior; os anuncios cuja melhor proposta da mais lucro vem primeiro.
+  const porAnuncio = new Map<string, LinhaComLucro[]>();
+  for (const a of entram) porAnuncio.set(a.linha.itemId, [...(porAnuncio.get(a.linha.itemId) ?? []), a.linha]);
+  const grupos = [...porAnuncio.values()].map((g) => g.sort(melhorPrimeiro));
+  grupos.sort((a, b) => melhorPrimeiro(a[0], b[0]));
 
-    usadas++;
-    if (regras.modo === 'simulacao') {
-      if (await registrar(l, 'simulada', null, { precoFinal: prep.precoFinal })) saida.simuladas++;
-      continue;
-    }
-    const r = await enviarAdesao(
-      ctx,
-      { contaId, conexao, usuarioId: null, origem: 'automatica' },
-      { itemId: prep.itemId, titulo: prep.titulo, promocao: prep.promocao, corpo: prep.corpo, alternativas: prep.alternativas, precoFinal: prep.precoFinal, conta: contaDoCache(linhas, prep.itemId, prep.promocao, prep.precoFinal) },
-    );
-    tentadas.add(chave(l));
-    if (r.status === 'sucesso') {
-      await registrar(l, 'aderida', null, { precoFinal: prep.precoFinal, adesaoId: r.id });
-      saida.aderidas++;
-    } else {
-      await registrar(l, 'recusada', r.erro, { precoFinal: prep.precoFinal, adesaoId: r.id });
-      saida.recusadas++;
+  let pausada = false;
+  rodada: for (const grupo of grupos) {
+    for (const l0 of grupo) {
+      if (usadas >= regras.limiteDiario || pausada) break rodada;
+      if (tentadas.has(chave(l0))) continue;
+      if (regras.modo === 'simulacao' && jaRegistradaHoje.has(`${chave(l0)}|simulada|`)) continue;
+      const melhor = (garantidas.get(l0.itemId) ?? []).find((g) => g.lucro >= l0.lucroPorVenda! + 0.005 && sobrepoe(g, l0));
+      if (melhor) {
+        if (await registrar(l0, 'pulada', `o anúncio já tem uma opção melhor no mesmo período (${melhor.nome}, lucro ${brl(melhor.lucro)})`)) saida.puladas++;
+        continue;
+      }
+      // "Pausar tudo" vale na hora: rele o modo antes de cada uma.
+      if ((await lerRegras(ctx.db, contaId)).modo !== regras.modo) {
+        pausada = true;
+        break rodada;
+      }
+
+      // Le de novo no ML: a promocao ainda esta aberta? E refaz a conta no preco exato que vai ser enviado.
+      let prep;
+      try {
+        prep = await prepararAdesao(ctx, conexao, { itemId: l0.itemId, promocaoId: l0.promocaoId, tipo: l0.tipo });
+      } catch (err: any) {
+        const motivo = err instanceof AdesaoBloqueada || err instanceof ErroDeUso ? err.message : err instanceof MlApiError ? `o ML respondeu ${err.status} na leitura` : 'falha ao ler o ML';
+        if (await registrar(l0, 'pulada', motivo)) saida.puladas++;
+        continue;
+      }
+      if (prep.statusAnuncio !== 'active') {
+        if (await registrar(l0, 'pulada', `anúncio ${prep.statusAnuncio}, não está ativo`)) saida.puladas++;
+        continue;
+      }
+      let l = l0;
+      if (prep.precoFinal == null || Math.abs(prep.precoFinal - l0.precoProposto!) >= 0.015) {
+        const refeita = await refazerConta(ctx, conexao, l0, prep.precoFinal, impostoPct);
+        const a = refeita ? avaliar(refeita, regras, impostoPct) : null;
+        if (!refeita || !a?.entra) {
+          const motivo = !refeita ? `o preço no ML é ${prep.precoFinal == null ? '?' : brl(prep.precoFinal)} e não deu para refazer a conta nele` : `no preço que o ML vai aplicar (${brl(prep.precoFinal!)}): ${a!.motivo}`;
+          if (await registrar(refeita ?? l0, 'pulada', motivo, { precoFinal: prep.precoFinal })) saida.puladas++;
+          continue;
+        }
+        l = refeita;
+        const melhorAgora = (garantidas.get(l.itemId) ?? []).find((g) => g.lucro >= l.lucroPorVenda! + 0.005 && sobrepoe(g, l));
+        if (melhorAgora) {
+          if (await registrar(l, 'pulada', `o anúncio já tem uma opção melhor no mesmo período (${melhorAgora.nome}, lucro ${brl(melhorAgora.lucro)})`)) saida.puladas++;
+          continue;
+        }
+      }
+
+      usadas++;
+      if (regras.modo === 'simulacao') {
+        if (await registrar(l, 'simulada', null, { precoFinal: prep.precoFinal })) saida.simuladas++;
+        garantir({ itemId: l.itemId, nome: l.nome || l.rotulo, lucro: l.lucroPorVenda!, inicio: l.inicio, fim: l.fim });
+        continue;
+      }
+      const r = await enviarAdesao(
+        ctx,
+        { contaId, conexao, usuarioId: null, origem: 'automatica' },
+        { itemId: prep.itemId, titulo: prep.titulo, promocao: prep.promocao, corpo: prep.corpo, alternativas: prep.alternativas, precoFinal: prep.precoFinal, conta: contaDoCache(linhas, prep.itemId, prep.promocao, prep.precoFinal) },
+      );
+      tentadas.add(chave(l));
+      if (r.status === 'sucesso') {
+        await registrar(l, 'aderida', null, { precoFinal: prep.precoFinal, adesaoId: r.id });
+        saida.aderidas++;
+        garantir({ itemId: l.itemId, nome: l.nome || l.rotulo, lucro: l.lucroPorVenda!, inicio: l.inicio, fim: l.fim });
+      } else {
+        // Recusou: a proxima opcao deste anuncio (se houver) e tentada em seguida.
+        await registrar(l, 'recusada', r.erro, { precoFinal: prep.precoFinal, adesaoId: r.id });
+        saida.recusadas++;
+      }
     }
   }
 
@@ -438,7 +574,7 @@ export async function previa(ctx: Contexto, sessao: Sessao, entrada: any): Promi
       itens.push(...u.resultado.itens);
     }
   }
-  const { entram, deFora } = escolher(comLucro(itens, custos, sessao.conta.impostoPct), regras, sessao.conta.impostoPct);
+  const { entram, deFora } = planejar(comLucro(itens, custos, sessao.conta.impostoPct), regras, sessao.conta.impostoPct);
   const resumo = (a: Avaliacao) => ({
     itemId: a.linha.itemId,
     titulo: a.linha.titulo,

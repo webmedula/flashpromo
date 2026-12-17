@@ -212,7 +212,19 @@ describe('adesao automatica com o ML de mentira', () => {
     const r = await rodarAdesaoAutomatica(amb.ctx, a.contaId, a.conexaoId);
     expect(r).toMatchObject({ aderidas: 0, puladas: 1 });
     expect(amb.ml.adesoes).toEqual([]);
-    expect((await estado(a.cookie)).registros[0].motivo).toContain('o preço mudou no ML');
+    expect((await estado(a.cookie)).registros[0].motivo).toBe('no preço que o ML vai aplicar (R$ 60,00): daria prejuízo (−R$ 10,80 por venda)');
+  });
+
+  it('o ML vai aplicar outro preco: refaz a conta nele e entra se continuar passando', async () => {
+    // oferta pronta (SMART): a faixa vai ate 90, mas o preco da oferta e 95 (desconto menor, mais lucro)
+    lojas[0].anuncios.MLB1.promocoes = [{ id: 'P-S', type: 'SMART', status: 'candidate', offer_id: 'OFF-1', price: 95, max_discounted_price: 90, original_price: 100, meli_percentage: 2 }];
+    const a = await cliente();
+    await ligarPainel(a.cookie);
+    await regras(a.cookie, { modo: 'ligado', aceito: true, anunciosIncluidos: ['MLB1'] });
+    await varrer(amb.ctx, a.contaId, a.conexaoId);
+    expect(amb.ml.adesoes).toEqual([{ userId: '111', itemId: 'MLB1', corpo: { promotion_type: 'SMART', promotion_id: 'P-S', offer_id: 'OFF-1' } }]);
+    // 95 + 2 (ML banca 2% de 100) - 11,40 - 20 = 65,60; - 40 - 5,70 = 19,90
+    expect((await estado(a.cookie)).registros[0]).toMatchObject({ resultado: 'aderida', precoFinal: 95, lucro: 19.9 });
   });
 
   it('anuncio com frete gratis cujo frete o ML nao informou: nao entra', async () => {
@@ -285,5 +297,63 @@ describe('adesao automatica com o ML de mentira', () => {
     await amb.ctx.db.query("UPDATE usuarios SET papel = 'membro' WHERE id = $1", [u.id]);
     expect((await regras(a.cookie, { modo: 'simulacao' })).statusCode).toBe(403);
     expect((await pedir(a.cookie, 'POST', '/api/adesao-automatica/pausar')).statusCode).toBe(200);
+  });
+
+  describe('varias propostas no mesmo anuncio (o caso da tela do ML)', () => {
+    const dezembro = { start_date: '2026-12-01T03:00:00Z', finish_date: '2027-01-04T03:00:00Z' };
+    const ofertas = (doDia: { start_date: string; finish_date: string }) => [
+      { id: 'P-DEAL', type: 'DEAL', status: 'candidate', name: 'O melhor de todos os dias', original_price: 229.99, max_discounted_price: 218.49, min_discounted_price: 150, ...dezembro },
+      { id: 'P-COPART', type: 'MARKETPLACE_CAMPAIGN', status: 'candidate', name: 'Com reducao de tarifas', original_price: 229.99, max_discounted_price: 217.11, price: 217.11, meli_percentage: 3, ...dezembro },
+      { id: 'P-DOD', type: 'DOD', status: 'candidate', name: 'Oferta do dia', original_price: 229.99, max_discounted_price: 207, min_discounted_price: 150, ...doDia },
+    ];
+    const lanterna = (doDia: { start_date: string; finish_date: string }) => {
+      lojas[0].anuncios = { MLB7: { ...anuncio('MLB7', 229.99), promocoes: ofertas(doDia) } };
+    };
+    const custo100 = async (cookie: string) => pedir(cookie, 'PUT', '/api/custos', { itens: [{ itemId: 'MLB7', custo: 100 }] });
+
+    it('entra so na melhor; as piores no mesmo periodo ficam de fora com o motivo', async () => {
+      lanterna({ start_date: '2026-12-24T03:00:00Z', finish_date: '2026-12-25T03:00:00Z' });
+      const a = await cliente();
+      await custo100(a.cookie);
+      await ligarPainel(a.cookie);
+      await regras(a.cookie, { modo: 'ligado', aceito: true });
+      await varrer(amb.ctx, a.contaId, a.conexaoId);
+      expect(amb.ml.adesoes.map((x) => x.corpo.promotion_id)).toEqual(['P-COPART']);
+      const regs = (await estado(a.cookie)).registros.filter((r: any) => r.itemId === 'MLB7');
+      expect(regs.find((r: any) => r.promocaoId === 'P-COPART').resultado).toBe('aderida');
+      for (const id of ['P-DEAL', 'P-DOD']) {
+        const r = regs.find((x: any) => x.promocaoId === id);
+        expect(r.resultado).toBe('pulada');
+        expect(r.motivo).toContain('já tem uma opção melhor no mesmo período (Com reducao de tarifas');
+      }
+      // na proxima leitura a melhor aparece como programada: as piores continuam de fora
+      lojas[0].anuncios.MLB7.promocoes[1].status = 'pending';
+      amb.relogio.agora += 6 * 3600 * 1000;
+      await varrer(amb.ctx, a.contaId, a.conexaoId);
+      expect(amb.ml.adesoes).toHaveLength(1);
+    });
+
+    it('uma pior com periodo que nao encontra o da melhor tambem entra', async () => {
+      lanterna({ start_date: '2027-01-10T03:00:00Z', finish_date: '2027-01-11T03:00:00Z' });
+      const a = await cliente();
+      await custo100(a.cookie);
+      await ligarPainel(a.cookie);
+      await regras(a.cookie, { modo: 'ligado', aceito: true });
+      await varrer(amb.ctx, a.contaId, a.conexaoId);
+      expect(amb.ml.adesoes.map((x) => x.corpo.promotion_id)).toEqual(['P-COPART', 'P-DOD']);
+    });
+
+    it('previa: mostra a melhor, as piores e os tipos que a regra deixou de fora', async () => {
+      lanterna({ start_date: '2026-12-24T03:00:00Z', finish_date: '2026-12-25T03:00:00Z' });
+      const a = await cliente();
+      await custo100(a.cookie);
+      await varrer(amb.ctx, a.contaId, a.conexaoId);
+      const p = (await pedir(a.cookie, 'POST', '/api/adesao-automatica/previa', { tipos: ['DEAL', 'DOD'] })).json();
+      expect(p.entram.map((x: any) => x.nome)).toEqual(['O melhor de todos os dias']);
+      expect(p.deFora.map((x: any) => [x.nome, x.motivo])).toEqual([
+        ['Oferta do dia', expect.stringContaining('já tem uma opção melhor no mesmo período (O melhor de todos os dias')],
+        ['Com reducao de tarifas', 'tipo "Campanha co-participada (ML banca parte)" não está marcado nas regras'],
+      ]);
+    });
   });
 });
