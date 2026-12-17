@@ -262,6 +262,13 @@ export interface LinhaPromocao extends PromocaoNormalizada, ContaDaVenda {
    * a Meli Essencial a 1.733 no MLB3752079801). Nao entra na conta de ganho.
    */
   semEfeito?: boolean;
+  /**
+   * FlashPromo: o frete entrou certo na conta? true quando o anuncio nao tem frete gratis (o vendedor
+   * nao paga) ou quando o ML informou o frete nos dois precos. false = anuncio com frete gratis cujo
+   * frete o ML nao respondeu: o "voce recebe" sai sem ele (maior do que o real). A adesao automatica
+   * nunca entra numa linha assim. Ausente em leitura de versao anterior.
+   */
+  freteConhecido?: boolean;
 }
 
 export interface AnuncioSemPromocao {

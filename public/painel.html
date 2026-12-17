@@ -47,6 +47,17 @@
   td input { width:110px; padding:5px 8px; text-align:right; }
   button.pequeno { padding:5px 12px; font-size:13px; }
   .linha-flex { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .grade { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:4px 16px; }
+  .modos { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 4px; }
+  .modos label { margin:0; display:flex; align-items:center; gap:6px; border:1px solid var(--linha); border-radius:8px; padding:8px 12px; color:var(--tinta); font-size:14px; cursor:pointer; }
+  .modos label.ativo { border-color:var(--tinta); background:#f0f3f7; font-weight:600; }
+  .modos input, .tipos input { width:auto; margin:0; }
+  .tipos { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:2px 16px; }
+  .tipos label { display:flex; gap:8px; align-items:center; margin:4px 0; color:var(--tinta); font-size:14px; }
+  button.perigo { background:var(--ruim); }
+  .selo { display:inline-block; font-size:12px; font-weight:700; padding:2px 10px; border-radius:20px; }
+  .selo.desligado { background:#eef2f7; color:var(--suave); } .selo.simulacao { background:#fff3cd; color:#7a5b00; } .selo.ligado { background:#dff5e8; color:var(--bom); }
+  details summary { cursor:pointer; color:var(--marca); margin:8px 0; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -125,6 +136,49 @@
       <div id="adesao-historico" hidden>
         <h2 style="margin-top:18px">Adesões feitas</h2>
         <div class="rolagem"><table><thead><tr><th>Quando</th><th>Anúncio</th><th>Promoção</th><th class="num">Preço</th><th>Resultado</th></tr></thead><tbody id="adesoes"></tbody></table></div>
+      </div>
+    </div>
+
+    <div class="cartao" id="cartao-auto" hidden>
+      <div class="linha-flex" style="justify-content:space-between">
+        <h2 style="margin:0">Entrar automaticamente nas promoções <span class="selo" id="auto-selo"></span></h2>
+        <button id="auto-pausar" class="perigo" hidden>Pausar tudo</button>
+      </div>
+      <p class="suave" id="auto-intro">Depois de cada leitura, o sistema entra sozinho nas propostas que passam nas suas regras. Ele nunca entra se der prejuízo, se faltar o custo do anúncio ou o imposto, ou se não souber o frete. Antes de cada adesão ele confere tudo de novo no Mercado Livre.</p>
+      <div id="auto-bloqueado" class="aviso" hidden></div>
+      <div id="auto-form">
+        <div id="auto-avisos"></div>
+        <label>Modo</label>
+        <div class="modos" id="auto-modos">
+          <label><input type="radio" name="auto-modo" value="desligado"> Desligado</label>
+          <label><input type="radio" name="auto-modo" value="simulacao"> Só simular (não muda nada no ML)</label>
+          <label><input type="radio" name="auto-modo" value="ligado"> Ligado (entra de verdade)</label>
+        </div>
+        <div class="grade">
+          <div><label for="auto-lucro">Lucro mínimo por venda (R$)</label><input id="auto-lucro" inputmode="decimal" placeholder="0 = só não dar prejuízo"></div>
+          <div><label for="auto-margem">Margem mínima (%)</label><input id="auto-margem" inputmode="decimal" placeholder="vazio = sem mínimo"></div>
+          <div><label for="auto-desconto">Desconto máximo (%)</label><input id="auto-desconto" inputmode="decimal" placeholder="vazio = sem limite"></div>
+          <div><label for="auto-limite">Máximo de adesões por dia</label><input id="auto-limite" inputmode="numeric"></div>
+        </div>
+        <label>Tipos de promoção em que pode entrar</label>
+        <div class="tipos" id="auto-tipos"></div>
+        <details>
+          <summary>Escolher anúncios</summary>
+          <label for="auto-incluidos">Só estes anúncios (um código MLB por linha; vazio = todos)</label>
+          <textarea id="auto-incluidos" style="min-height:70px"></textarea>
+          <label for="auto-excluidos">Nunca estes anúncios</label>
+          <textarea id="auto-excluidos" style="min-height:70px"></textarea>
+        </details>
+        <p class="erro" id="auto-erro" role="alert"></p>
+        <p class="linha-flex"><button id="auto-salvar">Salvar regras</button><button id="auto-previa" class="fraco">Ver o que entraria agora</button><span class="suave" id="auto-msg"></span></p>
+        <div id="auto-previa-caixa" hidden>
+          <p id="auto-previa-resumo"></p>
+          <div class="rolagem"><table><thead><tr><th>Anúncio</th><th>Promoção</th><th class="num">Preço hoje</th><th class="num">Preço na promoção</th><th class="num">Lucro por venda</th><th>Entra?</th></tr></thead><tbody id="auto-previa-linhas"></tbody></table></div>
+        </div>
+      </div>
+      <div id="auto-registro" hidden>
+        <h2 style="margin-top:18px">O que a adesão automática fez</h2>
+        <div class="rolagem"><table><thead><tr><th>Quando</th><th>Anúncio</th><th>Promoção</th><th class="num">Preço</th><th class="num">Lucro</th><th>Resultado</th></tr></thead><tbody id="auto-registros"></tbody></table></div>
       </div>
     </div>
 
@@ -341,7 +395,7 @@
       celula(tr, (a.titulo || a.itemId));
       celula(tr, a.nome || a.tipo);
       celula(tr, brl(a.precoFinal), 'num');
-      celula(tr, a.status === 'sucesso' ? 'Aceita' : 'Recusada: ' + (a.erro || ''), a.status === 'sucesso' ? 'bom' : 'ruim');
+      celula(tr, (a.status === 'sucesso' ? 'Aceita' : 'Recusada: ' + (a.erro || '')) + (a.origem === 'automatica' ? ' (automática)' : ''), a.status === 'sucesso' ? 'bom' : 'ruim');
       corpo.appendChild(tr);
     }
   }
@@ -350,6 +404,111 @@
     if (ligar && !confirm('Aderir a uma promoção muda o preço do seu anúncio no Mercado Livre. Você sempre verá a simulação antes de confirmar. Ligar?')) return;
     try { await api('POST', '/api/conta/adesao', { habilitar: ligar, aceito: ligar }); } catch (err) { avisar(err.message); }
     await carregar();
+  };
+
+  // ---------- adesao automatica
+  let auto = null;
+  const MODO_ROTULO = { desligado: 'desligada', simulacao: 'simulando', ligado: 'ligada' };
+  const RESULTADO = { aderida: ['Entrou', 'bom'], simulada: ['Entraria (simulação)', ''], recusada: ['ML recusou', 'ruim'], pulada: ['Não entrou', 'suave'] };
+  const modoEscolhido = () => (document.querySelector('input[name="auto-modo"]:checked') || {}).value || 'desligado';
+  const lista = (t) => t.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+  const numOuVazio = (v) => (v == null ? '' : String(v).replace('.', ','));
+  function marcarModo() { for (const l of document.querySelectorAll('#auto-modos label')) l.classList.toggle('ativo', l.querySelector('input').checked); }
+  for (const r of document.querySelectorAll('input[name="auto-modo"]')) r.onchange = marcarModo;
+
+  async function carregarAuto() {
+    $('cartao-auto').hidden = !eu.conexoesMl.length || !eu.plano.aderir;
+    if ($('cartao-auto').hidden) return;
+    try { auto = await api('GET', '/api/adesao-automatica'); } catch { return; }
+    const r = auto.regras;
+    $('auto-selo').textContent = MODO_ROTULO[r.modo]; $('auto-selo').className = 'selo ' + r.modo;
+    $('auto-pausar').hidden = r.modo === 'desligado';
+    $('auto-bloqueado').hidden = auto.disponivel;
+    $('auto-bloqueado').textContent = eu.plano.vencido ? 'A sua assinatura venceu. Renove para voltar a usar a adesão automática.' : 'Entrar automaticamente nas promoções faz parte do plano Escala (R$ 299/mês). Fale com a gente para mudar de plano.';
+    $('auto-form').hidden = !auto.disponivel;
+    const dono = eu.usuario.papel === 'dono';
+    for (const el of document.querySelectorAll('#auto-form input, #auto-form textarea, #auto-salvar')) el.disabled = !dono;
+    for (const el of document.querySelectorAll('input[name="auto-modo"]')) el.checked = el.value === r.modo;
+    marcarModo();
+    $('auto-lucro').value = numOuVazio(r.lucroMinimo);
+    $('auto-margem').value = numOuVazio(r.margemMinima);
+    $('auto-desconto').value = numOuVazio(r.descontoMaximo);
+    $('auto-limite').value = r.limiteDiario;
+    $('auto-incluidos').value = r.anunciosIncluidos.join('\n');
+    $('auto-excluidos').value = r.anunciosExcluidos.join('\n');
+    const tipos = $('auto-tipos'); tipos.textContent = '';
+    for (const t of auto.tipos) {
+      const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.value = t.tipo; c.checked = r.tipos.includes(t.tipo); c.disabled = !dono;
+      l.append(c, document.createTextNode(t.rotulo + (/LIGHTNING/.test(t.tipo) ? ' (reserva estoque)' : ''))); tipos.appendChild(l);
+    }
+    const av = $('auto-avisos'); av.textContent = '';
+    const avisos = [];
+    if (auto.impostoPct == null) avisos.push('Informe o imposto no quadro "Custo e lucro" (pode ser 0). Sem ele, o sistema não entra em nada.');
+    if (!auto.comCusto) avisos.push('Nenhum anúncio tem custo cadastrado. O sistema só entra em anúncios com custo, no quadro "Custo e lucro".');
+    if (!auto.adesaoHabilitada) avisos.push('Para o modo Ligado, ligue antes o "Aderir pelo painel". O modo Só simular funciona sem isso.');
+    if (r.modo !== 'desligado') avisos.push('Hoje: ' + auto.usadasHoje + ' de ' + r.limiteDiario + (r.modo === 'ligado' ? ' adesões usadas.' : ' simulações.'));
+    for (const t of avisos) { const p = document.createElement('p'); p.className = 'aviso'; p.textContent = t; av.appendChild(p); }
+    $('auto-registro').hidden = !auto.registros.length;
+    const corpo = $('auto-registros'); corpo.textContent = '';
+    for (const g of auto.registros) {
+      const tr = document.createElement('tr');
+      celula(tr, new Date(g.quando).toLocaleString('pt-BR'));
+      celula(tr, (g.titulo || g.itemId) + ' · ' + g.itemId);
+      celula(tr, g.nome || g.tipo);
+      celula(tr, brl(g.precoFinal), 'num');
+      celula(tr, brl(g.lucro), 'num ' + (g.lucro == null ? 'suave' : g.lucro < 0 ? 'ruim' : 'bom'));
+      const [txt, cls] = RESULTADO[g.resultado] || [g.resultado, ''];
+      celula(tr, txt + (g.motivo ? ': ' + g.motivo : ''), cls);
+      corpo.appendChild(tr);
+    }
+  }
+  function regrasDoFormulario() {
+    return {
+      modo: modoEscolhido(),
+      lucroMinimo: $('auto-lucro').value.trim() || 0,
+      margemMinima: $('auto-margem').value.trim() || null,
+      descontoMaximo: $('auto-desconto').value.trim() || null,
+      limiteDiario: Number($('auto-limite').value) || 0,
+      tipos: [...document.querySelectorAll('#auto-tipos input:checked')].map((c) => c.value),
+      anunciosIncluidos: lista($('auto-incluidos').value),
+      anunciosExcluidos: lista($('auto-excluidos').value),
+    };
+  }
+  $('auto-salvar').onclick = async () => {
+    const corpo = regrasDoFormulario();
+    $('auto-erro').textContent = ''; $('auto-msg').textContent = '';
+    if (corpo.modo === 'ligado' && auto.regras.modo !== 'ligado') {
+      if (!confirm('Ligado, o sistema vai entrar em promoções sozinho, mudando o preço dos seus anúncios no Mercado Livre, sempre dentro destas regras e do limite de ' + corpo.limiteDiario + ' por dia. Dica: deixe uns dias em "Só simular" antes. Ligar agora?')) return;
+      corpo.aceito = true;
+    }
+    $('auto-salvar').disabled = true;
+    try { await api('PUT', '/api/adesao-automatica', corpo); $('auto-msg').textContent = 'Regras salvas. Valem a partir da próxima leitura.'; }
+    catch (err) { $('auto-erro').textContent = err.message; }
+    $('auto-salvar').disabled = false;
+    await carregarAuto();
+  };
+  $('auto-pausar').onclick = async () => {
+    $('auto-pausar').disabled = true;
+    try { await api('POST', '/api/adesao-automatica/pausar'); $('auto-msg').textContent = 'Pausado. Nada mais entra até você ligar de novo.'; } catch (err) { avisar(err.message); }
+    $('auto-pausar').disabled = false;
+    await carregarAuto();
+  };
+  $('auto-previa').onclick = async () => {
+    $('auto-erro').textContent = '';
+    let p; try { p = await api('POST', '/api/adesao-automatica/previa', regrasDoFormulario()); } catch (err) { $('auto-erro').textContent = err.message; return; }
+    $('auto-previa-caixa').hidden = false;
+    $('auto-previa-resumo').textContent = p.semLeitura ? 'Ainda não houve leitura das promoções.' : 'Com estas regras, na última leitura: ' + p.entram.length + ' entrariam e ' + p.deFora.length + ' ficariam de fora. (O limite por dia vale na hora de entrar.)';
+    const corpo = $('auto-previa-linhas'); corpo.textContent = '';
+    for (const [x, entra] of [...p.entram.map((x) => [x, true]), ...p.deFora.map((x) => [x, false])]) {
+      const tr = document.createElement('tr');
+      celula(tr, (x.titulo || x.itemId) + ' · ' + x.itemId);
+      celula(tr, x.nome || x.tipo);
+      celula(tr, brl(x.precoAtual), 'num');
+      celula(tr, brl(x.precoProposto) + (x.descontoPercentual != null ? ' (−' + String(Math.round(x.descontoPercentual * 10) / 10).replace('.', ',') + '%)' : ''), 'num');
+      celula(tr, brl(x.lucroPorVenda), 'num ' + (x.lucroPorVenda == null ? 'suave' : x.lucroPorVenda < 0 ? 'ruim' : 'bom'));
+      celula(tr, entra ? 'Sim' : 'Não: ' + x.motivo, entra ? 'bom' : 'suave');
+      corpo.appendChild(tr);
+    }
   };
 
   // ---------- custos
@@ -376,7 +535,7 @@
       const r = await api('PUT', '/api/custos', { itens });
       $('custos-msg').textContent = r.gravados + ' gravado(s)' + (r.apagados ? ', ' + r.apagados + ' apagado(s)' : '') + (r.recusados.length ? '. Não entendi: ' + r.recusados.join(', ') : '.');
     } catch (err) { $('custos-msg').textContent = err.message; }
-    await carregarCustos(); await carregarPromocoes();
+    await carregarCustos(); await carregarPromocoes(); await carregarAuto();
   }
   $('salvar-custos').onclick = () => gravarCustos([...document.querySelectorAll('#custos input')].filter((i) => i.value.trim() !== i.dataset.antes).map((i) => ({ itemId: i.dataset.item, custo: i.value.trim() || null })));
   $('salvar-colar').onclick = () => gravarCustos($('colar').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const p = l.split(/[;\t]/); return { itemId: (p[0] || '').trim(), custo: (p[1] || '').trim() }; }));
@@ -411,7 +570,7 @@
     $('plano-situacao').className = p.vencido ? 'ruim' : 'suave';
     $('plano-detalhe').textContent = p.vencido
       ? 'Você continua vendo o que já foi lido, mas as promoções não são mais atualizadas. Renove para voltar a atualizar e aderir.'
-      : 'Até ' + eu.conta.limiteAnuncios.toLocaleString('pt-BR') + ' anúncios. ' + (p.aderir ? 'Inclui aderir pelo painel e lucro por venda.' : 'Aderir pelo painel e lucro por venda fazem parte do plano Profissional.');
+      : 'Até ' + eu.conta.limiteAnuncios.toLocaleString('pt-BR') + ' anúncios. ' + (p.aderirAutomatico ? 'Inclui aderir pelo painel, lucro por venda e entrar automaticamente nas promoções.' : p.aderir ? 'Inclui aderir pelo painel e lucro por venda. Entrar automaticamente faz parte do plano Escala.' : 'Aderir pelo painel e lucro por venda fazem parte do plano Profissional.');
   }
 
   async function carregarPromocoes() {
@@ -445,6 +604,7 @@
     desenharEmail();
     await carregarPromocoes();
     await carregarAdesoes();
+    await carregarAuto();
     await carregarCustos();
   }
 

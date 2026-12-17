@@ -55,6 +55,8 @@ export interface RegistroAdesao {
   status: 'sucesso' | 'erro';
   erro: string | null;
   conta: ContaDaAdesao | null;
+  /** quem pediu: o clique no painel ou a adesao automatica */
+  origem: 'painel' | 'automatica';
 }
 
 const comoBloqueio = (err: unknown): never => {
@@ -62,6 +64,54 @@ const comoBloqueio = (err: unknown): never => {
   if (err instanceof MlApiError) throw new ErroDeUso(err.status === 404 ? 404 : 502, `O Mercado Livre respondeu ${err.status}: ${err.message}`);
   throw err;
 };
+
+/** O que a leitura fresca no ML devolve para uma promocao de um anuncio, pronto para enviar. */
+export interface AdesaoPreparada {
+  itemId: string;
+  titulo: string | null;
+  statusAnuncio: string | null;
+  precoCheio: number | null;
+  promocao: PromocaoDoAnuncio;
+  corpo: Record<string, unknown>;
+  alternativas?: Record<string, unknown>[];
+  precoFinal: number | null;
+  /** outras promocoes em que o anuncio ja participa (ativa ou programada) */
+  outras: PromocaoDoAnuncio[];
+}
+
+/**
+ * Le de novo no ML o anuncio e as promocoes dele e monta o pedido exato. Nao escreve nada no ML.
+ * Usado pela simulacao do painel e pela adesao automatica. Erros: AdesaoBloqueada, MlApiError, ErroDeUso.
+ */
+export async function prepararAdesao(
+  ctx: Contexto,
+  conexao: ConexaoMl,
+  entrada: { itemId?: unknown; promocaoId?: string | null; tipo?: string | null; preco?: number | null; estoque?: number | null },
+): Promise<AdesaoPreparada> {
+  const id = String(entrada.itemId || '').trim().toUpperCase();
+  if (!/^[A-Z]{3}\d+$/.test(id)) throw new ErroDeUso(400, 'Informe um codigo de anuncio valido (MLB...).');
+  const ml = criarMlApi(ctx, conexao);
+  const item = await ml.itemBasico(id);
+  if (item?.seller_id != null && String(item.seller_id) !== conexao.mlUserId) throw new ErroDeUso(404, 'Este anuncio nao e da sua conta do Mercado Livre.');
+  const [brutos, venda] = await Promise.all([ml.promocoesDoAnuncio(id), ml.precoDeVenda(id).then(parsePrecoDeVenda).catch(() => null)]);
+  const ativa = venda ? { promocaoId: venda.promocaoAtivaId, ofertaId: venda.ofertaAtivaId } : null;
+  const precoCheio = num(item?.price);
+  const lista = brutos.map((raw) => lerPromocao(raw, ativa, precoCheio ?? venda?.precoCheio ?? null, venda?.preco ?? null));
+  const promo = acharPromocao(lista, entrada.promocaoId, entrada.tipo);
+  if (!promo) throw new AdesaoBloqueada('Essa promocao nao aparece mais para este anuncio no ML (pode ter encerrado).');
+  const { corpo, alternativas, precoFinal } = montarPedido(promo, { preco: entrada.preco, estoque: entrada.estoque });
+  return {
+    itemId: id,
+    titulo: item?.title ?? null,
+    statusAnuncio: item?.status ?? null,
+    precoCheio,
+    promocao: promo,
+    corpo,
+    alternativas,
+    precoFinal,
+    outras: lista.filter((p) => p !== promo && (p.situacao === 'ativa' || p.situacao === 'programada')),
+  };
+}
 
 /** Simula: rele no ML, monta o pedido e devolve a conta + token. Nao escreve nada no ML. */
 export async function simularAdesao(
@@ -71,43 +121,31 @@ export async function simularAdesao(
   entrada: { itemId?: unknown; promocaoId?: string | null; tipo?: string | null; preco?: number | null; estoque?: number | null },
 ): Promise<SimulacaoAdesao> {
   exigirRecurso(sessao, 'aderir');
-  const id = String(entrada.itemId || '').trim().toUpperCase();
-  if (!/^[A-Z]{3}\d+$/.test(id)) throw new ErroDeUso(400, 'Informe um codigo de anuncio valido (MLB...).');
-  const ml = criarMlApi(ctx, conexao);
   try {
-    const item = await ml.itemBasico(id);
-    if (item?.seller_id != null && String(item.seller_id) !== conexao.mlUserId) throw new ErroDeUso(404, 'Este anuncio nao e da sua conta do Mercado Livre.');
-    const [brutos, venda] = await Promise.all([ml.promocoesDoAnuncio(id), ml.precoDeVenda(id).then(parsePrecoDeVenda).catch(() => null)]);
-    const ativa = venda ? { promocaoId: venda.promocaoAtivaId, ofertaId: venda.ofertaAtivaId } : null;
-    const precoCheio = num(item?.price);
-    const lista = brutos.map((raw) => lerPromocao(raw, ativa, precoCheio ?? venda?.precoCheio ?? null, venda?.preco ?? null));
-    const promo = acharPromocao(lista, entrada.promocaoId, entrada.tipo);
-    if (!promo) throw new AdesaoBloqueada('Essa promocao nao aparece mais para este anuncio no ML (pode ter encerrado).');
-
-    const { corpo, alternativas, precoFinal } = montarPedido(promo, { preco: entrada.preco, estoque: entrada.estoque });
+    const p = await prepararAdesao(ctx, conexao, entrada);
+    const { promocao: promo, precoCheio, precoFinal } = p;
     const avisos: string[] = [];
-    if (item?.status !== 'active') avisos.push(`O anuncio esta "${item?.status}", nao ativo.`);
+    if (p.statusAnuncio !== 'active') avisos.push(`O anuncio esta "${p.statusAnuncio}", nao ativo.`);
     if (promo.tipo === 'LIGHTNING' || promo.tipo === 'SMART_LIGHTNING') avisos.push('Relampago tem poucas horas e estoque reservado: confira o estoque antes.');
     if (promo.tipo === 'SMART_LIGHTNING') avisos.push('Relampago co-participada: o ML nao documenta o formato da adesao. O sistema tenta alguns formatos; se o ML recusar todos, nada muda e a adesao fica pela tela do ML.');
-    const outras = lista.filter((p) => p !== promo && (p.situacao === 'ativa' || p.situacao === 'programada'));
-    if (outras.length) avisos.push(`O anuncio ja esta em: ${outras.map((o) => o.nome || o.rotulo).join(', ')}. O ML aplica o menor preco entre elas.`);
+    if (p.outras.length) avisos.push(`O anuncio ja esta em: ${p.outras.map((o) => o.nome || o.rotulo).join(', ')}. O ML aplica o menor preco entre elas.`);
 
     const linhas = (await ultimoResultado(ctx.db, sessao.conta.id, conexao.id))?.resultado.itens ?? [];
     const sim: SimulacaoAdesao = {
       token: tokenAleatorio(),
-      itemId: id,
-      titulo: item?.title ?? null,
+      itemId: p.itemId,
+      titulo: p.titulo,
       precoCheio,
       promocao: promo,
-      corpo,
-      alternativas,
+      corpo: p.corpo,
+      alternativas: p.alternativas,
       precoFinal,
       descontoPercentual: precoCheio && precoFinal ? r2((1 - precoFinal / precoCheio) * 100) : null,
       mlBanca: promo.mlPercentual && (promo.precoOriginal ?? precoCheio) ? r2(((promo.precoOriginal ?? precoCheio)! * promo.mlPercentual) / 100) : null,
       avisos,
       simuladoEm: new Date(ctx.agora()).toISOString(),
       escritaHabilitada: sessao.conta.adesaoHabilitada,
-      conta: contaDoCache(linhas, id, promo, precoFinal),
+      conta: contaDoCache(linhas, p.itemId, promo, precoFinal),
     };
     const { token: _t, ...dados } = sim;
     await ctx.db.query('DELETE FROM simulacoes WHERE expira_em <= $1', [new Date(ctx.agora()).toISOString()]);
@@ -140,7 +178,19 @@ export async function aderir(ctx: Contexto, sessao: Sessao, entrada: { token?: u
   const sim: Omit<SimulacaoAdesao, 'token'> = typeof linha.dados === 'string' ? JSON.parse(linha.dados) : linha.dados;
   const conexao = await conexoes(linha.conexao_id);
   if (!conexao || conexao.status !== 'ativa') throw new ErroDeUso(409, 'A conta do Mercado Livre precisa ser conectada de novo.');
+  return enviarAdesao(ctx, { contaId: sessao.conta.id, conexao, usuarioId: sessao.usuario.id, origem: 'painel' }, sim);
+}
 
+/**
+ * Envia o pedido ao ML (tentando os formatos alternativos so enquanto o ML responder 400) e grava a
+ * tentativa em `adesoes`. Usado pelo "Aderir" do painel e pela adesao automatica.
+ */
+export async function enviarAdesao(
+  ctx: Contexto,
+  quem: { contaId: string; conexao: ConexaoMl; usuarioId: string | null; origem: 'painel' | 'automatica' },
+  sim: Pick<SimulacaoAdesao, 'itemId' | 'titulo' | 'promocao' | 'corpo' | 'alternativas' | 'precoFinal' | 'conta'>,
+): Promise<RegistroAdesao> {
+  const { contaId, conexao } = quem;
   const ml = criarMlApi(ctx, conexao);
   const corpos = [sim.corpo, ...(sim.alternativas ?? [])];
   const tentativas: { corpo: Record<string, unknown>; resposta: unknown }[] = [];
@@ -170,22 +220,26 @@ export async function aderir(ctx: Contexto, sessao: Sessao, entrada: { token?: u
   const status = erro ? 'erro' : 'sucesso';
   const id = (
     await ctx.db.query<{ id: string }>(
-      `INSERT INTO adesoes (conta_id, conexao_id, usuario_id, quando, item_id, titulo, tipo, promocao_id, nome, corpo, preco_final, status, resposta_ml, erro, conta)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
+      `INSERT INTO adesoes (conta_id, conexao_id, usuario_id, quando, item_id, titulo, tipo, promocao_id, nome, corpo, preco_final, status, resposta_ml, erro, conta, origem)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
       [
-        sessao.conta.id, conexao.id, sessao.usuario.id, new Date(ctx.agora()).toISOString(), sim.itemId, sim.titulo, sim.promocao.tipo, sim.promocao.promocaoId,
-        sim.promocao.nome, JSON.stringify(enviado), sim.precoFinal, status, JSON.stringify(resposta ?? null), erro, JSON.stringify(sim.conta),
+        contaId, conexao.id, quem.usuarioId, new Date(ctx.agora()).toISOString(), sim.itemId, sim.titulo, sim.promocao.tipo, sim.promocao.promocaoId,
+        sim.promocao.nome, JSON.stringify(enviado), sim.precoFinal, status, JSON.stringify(resposta ?? null), erro, JSON.stringify(sim.conta), quem.origem,
       ],
     )
   ).rows[0].id;
-  await registrarAuditoria(ctx.db, sessao.conta.id, sessao.usuario.id, status === 'sucesso' ? 'adesao' : 'adesao_recusada', { itemId: sim.itemId, tipo: sim.promocao.tipo, adesaoId: id });
+  const acao = status === 'sucesso' ? 'adesao' : 'adesao_recusada';
+  await registrarAuditoria(ctx.db, contaId, quem.usuarioId, quem.origem === 'automatica' ? `${acao}_automatica` : acao, { itemId: sim.itemId, tipo: sim.promocao.tipo, adesaoId: id });
   if (status === 'sucesso') {
-    await marcarAderida(ctx.db, sessao.conta.id, conexao.id, sim.itemId, sim.promocao.tipo, sim.promocao.promocaoId).catch(() => {});
-    logger.info(`[ADESAO] conta ${sessao.conta.id}: ${sim.itemId} aderiu a ${sim.promocao.tipo} ${sim.promocao.promocaoId ?? ''}.`);
+    await marcarAderida(ctx.db, contaId, conexao.id, sim.itemId, sim.promocao.tipo, sim.promocao.promocaoId).catch(() => {});
+    logger.info(`[ADESAO] conta ${contaId}: ${sim.itemId} aderiu a ${sim.promocao.tipo} ${sim.promocao.promocaoId ?? ''} (${quem.origem}).`);
   } else {
-    logger.warn(`[ADESAO] conta ${sessao.conta.id}: ML recusou ${sim.itemId}: ${erro}`);
+    logger.warn(`[ADESAO] conta ${contaId}: ML recusou ${sim.itemId} (${quem.origem}): ${erro}`);
   }
-  return { id, quando: new Date(ctx.agora()).toISOString(), itemId: sim.itemId, titulo: sim.titulo, tipo: sim.promocao.tipo, promocaoId: sim.promocao.promocaoId, nome: sim.promocao.nome, precoFinal: sim.precoFinal, status, erro, conta: sim.conta };
+  return {
+    id, quando: new Date(ctx.agora()).toISOString(), itemId: sim.itemId, titulo: sim.titulo, tipo: sim.promocao.tipo, promocaoId: sim.promocao.promocaoId,
+    nome: sim.promocao.nome, precoFinal: sim.precoFinal, status, erro, conta: sim.conta, origem: quem.origem,
+  };
 }
 
 /**
@@ -203,7 +257,7 @@ async function marcarAderida(db: Db, contaId: string, conexaoId: string, itemId:
 
 export async function historicoDeAdesoes(db: Db, contaId: string, limite = 200): Promise<RegistroAdesao[]> {
   const r = await db.query(
-    'SELECT id, quando, item_id, titulo, tipo, promocao_id, nome, preco_final, status, erro, conta FROM adesoes WHERE conta_id = $1 ORDER BY quando DESC LIMIT $2',
+    'SELECT id, quando, item_id, titulo, tipo, promocao_id, nome, preco_final, status, erro, conta, origem FROM adesoes WHERE conta_id = $1 ORDER BY quando DESC LIMIT $2',
     [contaId, limite],
   );
   return r.rows.map((x: any) => ({
@@ -218,5 +272,6 @@ export async function historicoDeAdesoes(db: Db, contaId: string, limite = 200):
     status: x.status,
     erro: x.erro,
     conta: typeof x.conta === 'string' ? JSON.parse(x.conta) : x.conta,
+    origem: x.origem ?? 'painel',
   }));
 }

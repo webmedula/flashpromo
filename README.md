@@ -19,6 +19,7 @@ pasta do `ml-analytics`; o histórico dos commits veio junto na mudança.
 | Varredura | Por conexão, grava em `varreduras`. Roda ao conectar, pelo botão e a cada 6h. |
 | Painel | Entrar, conectar o ML, ver as propostas com os filtros. Simples; o painel definitivo vem depois. |
 | Aderir pelo painel | Simulação obrigatória, token de uso único (30 min), confirmação, um anúncio por clique. Desligado no cadastro; o dono liga aceitando o aviso. Tudo registrado em `adesoes`. |
+| Adesão automática | Plano Escala (e piloto). Depois de cada varredura, entra sozinho nas propostas que passam nas regras do dono: lucro mínimo, margem mínima, desconto máximo, tipos de promoção, "só estes"/"nunca estes" anúncios, limite por dia. Modos: desligado, só simular, ligado (exige "aderir pelo painel" ligado e aceite). Nunca entra sem custo, sem imposto, com frete desconhecido ou com prejuízo; relê o ML antes de cada envio e não entra se o preço mudou; não repete a mesma promoção por 7 dias; "Pausar tudo" vale na hora. Registro em `adesao_auto_registros` e no e-mail diário. Código em `src/promocoes/adesaoAutomatica.ts`. |
 | Custo e lucro | Custo por anúncio digitado ou colado da planilha, % de imposto da conta, lucro por venda e aviso de prejuízo. |
 | Planos | Essencial (R$ 79), Profissional (R$ 149), Escala (R$ 299) e Piloto (grátis). O plano libera aderir e lucro e define os limites. Assinatura vencida para de atualizar e de aderir. |
 | E-mail diário | Toda manhã (8h de Brasília): propostas novas que valem a pena, prazos acabando, promoções terminando e as que dariam prejuízo. Não envia em dia sem novidade. Liga/desliga por conta. Precisa de `SMTP_URL` e `EMAIL_REMETENTE`. |
@@ -101,5 +102,4 @@ Outro servidor com Docker:
 - Custo vindo do Tiny e do Bling (hoje é digitado ou colado).
 - Recuperar senha por e-mail e confirmar e-mail no cadastro.
 - Cobrança automática (Pix e cartão recorrente) ligada aos planos, e teste grátis de 14 dias.
-- Adesão automática por regra (o recurso do plano Escala).
 - Painel definitivo.
